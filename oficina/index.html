@@ -35,8 +35,38 @@
 <link rel="stylesheet" href="ui/cuidado.css">
 </head>
 <body>
-<!-- mientras cargan los scripts (el arranque en frío de la app de Android): el ícono en vez de una pantalla vacía; app.js lo reemplaza -->
-<div id="raiz"><div class="arrancando" aria-hidden="true"><img src="iconos/icono-192.png" alt=""></div></div>
+<!-- mientras cargan los scripts (el arranque en frío de la app de Android): el esqueleto de la pantalla (título, filas o
+     burbujas que titilan y la barra de abajo) en vez de una pantalla vacía; app.js lo reemplaza. Solo HTML y CSS (estilo.css,
+     «arrancando»), más el script de abajo que elige el título y la forma según la ruta. -->
+<div id="raiz"><div class="arrancando" role="status" aria-label="Abriendo la oficina">
+  <div class="arr-cab"><span class="arr-titulo"></span></div>
+  <div class="arr-seg esq"></div>
+  <div class="arr-lista">
+    <div class="arr-fila"><span class="esq arr-cara"></span><span class="arr-txt"><span class="esq arr-l1"></span><span class="esq arr-l2"></span></span></div>
+    <div class="arr-fila"><span class="esq arr-cara"></span><span class="arr-txt"><span class="esq arr-l1 c"></span><span class="esq arr-l2"></span></span></div>
+    <div class="arr-fila"><span class="esq arr-cara"></span><span class="arr-txt"><span class="esq arr-l1"></span><span class="esq arr-l2 c"></span></span></div>
+    <div class="arr-fila"><span class="esq arr-cara"></span><span class="arr-txt"><span class="esq arr-l1 c"></span><span class="esq arr-l2"></span></span></div>
+    <div class="arr-fila"><span class="esq arr-cara"></span><span class="arr-txt"><span class="esq arr-l1"></span><span class="esq arr-l2 c"></span></span></div>
+    <div class="arr-fila"><span class="esq arr-cara"></span><span class="arr-txt"><span class="esq arr-l1 c"></span><span class="esq arr-l2"></span></span></div>
+    <div class="arr-fila"><span class="esq arr-cara"></span><span class="arr-txt"><span class="esq arr-l1"></span><span class="esq arr-l2"></span></span></div>
+  </div>
+  <div class="arr-charla">
+    <span class="esq arr-burbuja"></span><span class="esq arr-burbuja yo"></span><span class="esq arr-burbuja larga"></span><span class="esq arr-burbuja yo c"></span>
+    <span class="esq arr-escribir"></span>
+  </div>
+  <div class="arr-barra"><span data-l="hablar"><i class="esq"></i>Hablar</span><span data-l="bandeja"><i class="esq"></i>Pendiente</span><span data-l="hecho"><i class="esq"></i>Hecho</span><span data-l="mas"><i class="esq"></i>Más</span></div>
+</div></div>
+<script>
+/* el esqueleto toma la forma de la pantalla que se abre: el título y, en Hablar, burbujas en vez de filas */
+(function () {
+  var el = document.querySelector('.arrancando'), r = (location.hash || '').replace(/^#\/?/, '').split('/')[0];
+  var l = r === 'bandeja' || r === 'hecho' ? r : r === '' || r === 'hablar' ? 'hablar' : r === 'equipo' ? 'charla' : 'mas';
+  var t = { hablar: 'Hablar', bandeja: 'Pendiente', hecho: 'Hecho', charla: '', mas: '' }[l];
+  el.setAttribute('data-l', l);
+  el.querySelector('.arr-titulo').textContent = t;
+  var b = el.querySelector('.arr-barra [data-l="' + (l === 'charla' ? 'hablar' : l) + '"]'); if (b) b.className = 'sel';
+})();
+</script>
 <script src="ui/pixel/nucleo.js"></script>
 <script src="ui/pixel/muebles.js"></script>
 <script src="ui/pixel/personajes.js"></script>

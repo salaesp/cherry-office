@@ -603,7 +603,7 @@ export class HerramientasAcciones implements MCPHerramientas {
   get definiciones(): Obj[] {
     return [{
       name: 'proponer_accion',
-      description: `Propone una acción que sale de la oficina (mandar un mail, crear un evento...) con una herramienta de conector que tenés asignada para actuar. NO la ejecuta en el momento: la persona la revisa y, si la aprueba, recién ahí se ejecuta (si el juez de la oficina está activo y ve que no hace falta preguntar, se ejecuta sola, y la persona la puede deshacer). Máximo ${Acciones.maxPorCorrida} propuestas por mensaje.`,
+      description: `Propone una acción que sale de la oficina (mandar un mail, crear un evento...) con una herramienta de conector que tenés asignada para actuar. NO la ejecuta en el momento: la persona la revisa y, si la aprueba, recién ahí se ejecuta (si el juez de la oficina está activo y ve que no hace falta preguntar, se ejecuta sola, y la persona la puede deshacer). Es la ÚNICA forma de usar una herramienta de actuar (no las llames directo): también cuando el pedido es explícito o dice que no hace falta reconfirmar. Si una acción necesita el resultado de otra que todavía no se hizo (un id que no existe), proponé la primera y avisá qué falta. Máximo ${Acciones.maxPorCorrida} propuestas por mensaje.`,
       inputSchema: {
         type: 'object',
         properties: {

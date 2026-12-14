@@ -26,6 +26,7 @@
       App.ponerFormatoHora(cE.formato_hora === '12' ? '12' : '24');
       montar(cO.carpeta, cO.oficina);
       if (App.Tiempos) App.Tiempos.montada(true);
+      App.actualizando.empezar('oficina', api.copiaTs('/api/oficina'));
     }
     var pOf = api.get('/api/oficina').catch(function (e) { return { error: e }; });
     api.get('/api/estado').then(function (st) {
@@ -41,16 +42,33 @@
       // App.Tiempos (tiempos.js): desde acá espera que la pantalla se calme para anotar cuánto tardó en abrir
       if (st.oficina) return pOf.then(function (r) {
         if (r.error) throw r.error;
+        App.actualizando.terminar('oficina');
         if (!conCopia || JSON.stringify(r) !== copiaTexto) montar(r.carpeta, r.oficina);
         if (App.Tiempos) App.Tiempos.montada();
+        precargar();
       });
       inicio();
       if (App.Tiempos) App.Tiempos.montada();
     }).catch(function (e) {
+      App.actualizando.terminar('oficina');
       if (conCopia) { App.aviso('No me puedo conectar con la oficina: ' + e.message, true); return; }   // queda lo de la última vez
       App.vaciar(raiz).appendChild(h('div.inicio', App.vacio('alerta', 'No me puedo conectar con la oficina', e.message,
         [h('button.btn', { onclick: arrancar }, 'Reintentar')])));
     });
+  }
+
+  /* Ya abierta la oficina, por detrás: lo de las otras pestañas de abajo (Pendiente y Hecho), así al tocarlas se ven al
+     instante con lo recién traído (queda como copia en el teléfono, App.api.copia). Una sola vez por apertura, cuando la
+     pantalla ya se calmó; en la app de escritorio con la oficina en esta compu no hace falta (todo es local). */
+  function precargar() {
+    if (precargar.hecho || (App.nativo && App.nativo.disco)) return;
+    precargar.hecho = true;
+    var ir = function () {
+      var get = function (r, q) { api.get(r, q).catch(function () {}); };
+      get('/api/parte'); get('/api/charlas/pendientes');
+      get('/api/entregas', { limite: 100 }); get('/api/entregas', { fijadas: 1, limite: 50 }); get('/api/biblioteca/entregables', { todos: 1 });
+    };
+    setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(ir, { timeout: 3000 }); else ir(); }, 1200);
   }
 
   /* ---------------- inicio ---------------- */

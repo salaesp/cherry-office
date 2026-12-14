@@ -84,18 +84,26 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       return r;
     });
   }
-  /* La copia en el teléfono de lo que se ve primero al abrir (el estado, la oficina, la Bandeja): app.js y parte.js
-     dibujan con ella al instante y después con lo que llega. Si la oficina ya no está (404/409), se borra. */
-  var COPIA = { '/api/estado': 1, '/api/oficina': 1, '/api/parte': 1, '/api/charlas/pendientes': 1 };
+  /* La copia en el teléfono de lo que se ve primero al abrir (el estado, la oficina, Pendiente y Hecho): app.js, parte.js
+     y entregables.js dibujan con ella al instante y después con lo que llega. Si la oficina ya no está (404/409), se borra.
+     Cada copia guarda cuándo llegó: una de más de un día no se usa (se ve el esqueleto, para no mostrar cosas que ya no
+     son), y mientras se ve una copia sale «Actualizando…» (App.actualizando) hasta que llega lo nuevo. */
+  var COPIA = { '/api/estado': 1, '/api/oficina': 1, '/api/parte': 1, '/api/charlas/pendientes': 1,
+    '/api/entregas?limite=100': 1, '/api/entregas?fijadas=1&limite=50': 1, '/api/biblioteca/entregables?todos=1': 1 };
+  var COPIA_MAX_MS = 24 * 3600 * 1000;
   function guardarCopia(ruta, c) {
     if (!COPIA[ruta]) return;
     try {
-      if (c.status >= 200 && c.status < 300) localStorage.setItem('oficina.copia:' + ruta, c.texto);
+      if (c.status >= 200 && c.status < 300) { localStorage.setItem('oficina.copia:' + ruta, c.texto); localStorage.setItem('oficina.copia-ts:' + ruta, String(Date.now())); }
       else if (c.status === 404 || c.status === 409) localStorage.removeItem('oficina.copia:' + ruta);
     } catch (e) { /* sin lugar o sin localStorage: sin copia */ }
   }
+  /* cuándo se guardó la copia (ms); 0 si no hay o es de antes de que se anotara la hora */
+  function copiaTs(ruta) { try { return Number(localStorage.getItem('oficina.copia-ts:' + ruta)) || 0; } catch (e) { return 0; } }
   function copia(ruta) {
     if (App.nativo && App.nativo.disco) return null;   // la app de escritorio con la oficina en esta compu: no hace falta
+    var ts = copiaTs(ruta);
+    if (ts && Date.now() - ts > COPIA_MAX_MS) return null;   // muy vieja: mejor el esqueleto que algo que ya no es
     try { var t = localStorage.getItem('oficina.copia:' + ruta); return t ? JSON.parse(t) : null; } catch (e) { return null; }
   }
   function qs(o) {
@@ -109,7 +117,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     patch: function (r, c) { return pedido('PATCH', r, c); },
     put: function (r, c) { return pedido('PUT', r, c); },
     del: function (r, c) { return pedido('DELETE', r, c); },
-    copia: copia
+    copia: copia, copiaTs: copiaTs
   };
 
   /* ---------------- app nativa (WKWebView) ---------------- */
@@ -240,6 +248,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     flujo: 'M5 4h4v4H5zM15 16h4v4h-4zM9 6h3a3 3 0 0 1 3 3v7M12 10h0',
     medidor: 'M4 16a8 8 0 1 1 16 0M12 16l3.5-4.5M7 19h10',
     bandera: 'M5 21V4M5 4h12l-2.5 4L17 12H5',
+    fijar: 'M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v7',
     reloj: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0zM12 7v5l3 2',
     regla: 'M4 6h16M4 12h10M4 18h6M17 14l2 2 3-4',
     enchufe: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
@@ -878,7 +887,56 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       nota ? h('div.grupo-form-nota.ayuda', nota) : null);
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
+  /* Recargar la página con lo nuevo sí o sí (después de una actualización): el service worker (sw.js) abre la página con
+     la copia guardada si la red tarda, así que antes se le avisa que esta vez espere a la red. */
+  App.recargarFresca = function () {
+    var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (sw) { try { sw.postMessage('fresca'); } catch (e) { /* sin service worker: recarga normal */ } }
+    setTimeout(function () { location.reload(); }, sw ? 60 : 0);
+  };
+  /* «Actualizando…»: una pastilla chica abajo, mientras lo que se ve es la copia guardada y todavía no llegó lo nuevo.
+     App.actualizando.empezar(clave, ts?) / terminar(clave). Sale recién a los 400 ms (si llega antes, ni se ve) y dice de
+     cuándo es lo que se ve si tiene más de 2 minutos. Sin conexión no se queda girando: a los 15 s se va sola. */
+  App.actualizando = (function () {
+    var activos = {}, el = null, reloj = null;
+    function pintar() {
+      var ks = Object.keys(activos);
+      if (!ks.length) { clearTimeout(reloj); reloj = null; if (el) el.classList.remove('ver'); return; }
+      if (reloj || (el && el.classList.contains('ver'))) { if (el) texto(); return; }
+      reloj = setTimeout(function () {
+        reloj = null;
+        if (!Object.keys(activos).length) return;
+        if (!el) { el = h('div.actualizando', { role: 'status' }); document.body.appendChild(el); }
+        texto(); el.classList.add('ver');
+      }, 400);
+    }
+    function texto() {
+      var ts = Object.keys(activos).map(function (k) { return activos[k].ts; }).filter(Boolean);
+      var mas = ts.length ? Math.min.apply(null, ts) : 0;
+      App.vaciar(el).appendChild(h('span.giro'));
+      el.appendChild(h('span', mas && Date.now() - mas > 120000 ? 'Lo de ' + App.hace(mas) + ' · actualizando…' : 'Actualizando…'));
+    }
+    return {
+      empezar: function (k, ts) {
+        if (ts && Date.now() - ts < 30000) return;   // lo guardado es de recién (la precarga): no hace falta avisar
+        if (activos[k]) clearTimeout(activos[k].limite);
+        activos[k] = { ts: ts || 0, limite: setTimeout(function () { App.actualizando.terminar(k); }, 15000) };
+        pintar();
+      },
+      terminar: function (k) { if (!activos[k]) return; clearTimeout(activos[k].limite); delete activos[k]; pintar(); }
+    };
+  })();
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
+  /* Mientras llega una lista: filas grises que titilan con la forma de las de verdad (cara, título y bajada), en vez de un
+     giro con texto. `n` filas (5); `texto` queda para los lectores de pantalla. Las clases son las del esqueleto de
+     arranque (estilo.css, «esqueleto»). */
+  App.esqueleto = function (n, texto) {
+    var filas = [];
+    for (var i = 0; i < (n || 5); i++) {
+      filas.push(h('div.arr-fila', h('span.esq.arr-cara'), h('span.arr-txt', h('span.esq.arr-l1' + (i % 2 ? '.c' : '')), h('span.esq.arr-l2' + (i % 3 === 2 ? '.c' : '')))));
+    }
+    return h('div.esq-lista', { role: 'status', 'aria-label': texto || 'Cargando…' }, filas);
+  };
   /* Lo último que se trajo de cada lista o pantalla, para no volver a «cargando» cada vez que se entra: se pinta lo
      guardado al instante, se pide de nuevo y se repinta solo si cambió. `poner` devuelve si cambió (o si no había nada). */
   App.recordar = (function () {
@@ -1107,6 +1165,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     else if (op.marca && typeof op.marca === 'object') marca = App.retratoImg(op.marca, 'fila-marca', 64);
     else if (op.marca) marca = h('span.fila-marca.ico' + (op.tono ? '.' + op.tono : ''), App.icono(op.marca));
     var mas = op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null;
+    /* sinPuntos: en el celular el «⋯» no se ve y el menú sale al mantener apretada la fila (App.mantener) */
+    if (mas && op.sinPuntos) mas.classList.add('solo-compu');
     var flecha = op.flecha !== undefined ? op.flecha : !!op.alTocar && !op.principal && !op.estado && !mas;
     var der = op.principal || estado || flecha || mas
       ? h('div.fila-der', { onclick: function (ev) { if (ev.target.closest('button, a, input, select, label')) ev.stopPropagation(); } },
@@ -1117,7 +1177,70 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       marca,
       h('div.fila-txt', h('div.fila-tit', op.titulo), sub ? h('div.fila-sub', sub) : null),
       der);
+    if (op.mas) App.mantener(el, op.mas, { nota: op.notaMas, titulo: op.titulo });
     return el;
+  };
+  /* ---------------- PIEZA: mantener apretado ----------------
+     App.mantener(el, items, op?) → el menú de `el` (los mismos ítems que su «⋯», o una función que los arma) sale al
+     mantener el dedo (celular: la fila se achica un poco, vibra y sube la hoja de acciones) o con clic derecho (compu).
+     No cambia lo que hace tocar. Un arrastre de más de 10 px o soltar antes de 450 ms lo cancela, así el scroll y los
+     gestos de deslizar (gestos.js) siguen andando. op: {nota?: renglón chico al pie, titulo?: encabezado del menú}.
+     App.fila lo pone solo en toda fila que tiene `mas`. */
+  var MANTENER_MS = 450, MANTENER_PX = 10;
+  App.mantener = function (el, items, op) {
+    op = op || {};
+    var reloj = null, x0 = 0, y0 = 0, abrioHace = 0;
+    function lista() {
+      var l = (resolver(items) || []).filter(Boolean), nota = resolver(op.nota);
+      if (op.titulo && l.length && !l[0].titulo) l = [{ titulo: op.titulo }].concat(l);
+      if (nota) l = l.concat([{ pie: nota }]);
+      return l;
+    }
+    function soltar() { clearTimeout(reloj); reloj = null; el.classList.remove('manteniendo'); }
+    function abrir(ancla) {
+      var l = lista();
+      if (!l.some(function (it) { return it && it !== '-' && !it.titulo && !it.pie; })) return false;
+      abrioHace = Date.now();
+      App.menu(ancla || el, l);
+      /* el dedo sigue puesto: al soltar llega un toque sobre el velo del menú que lo cerraría al instante */
+      var tragar = function (ev) { if (Date.now() - abrioHace < 600 && ev.target.closest && ev.target.closest('.velo-acciones, .emergente')) { ev.stopImmediatePropagation(); ev.preventDefault(); } };
+      var eventos = ['click', 'mousedown', 'mouseup', 'pointerup'];
+      eventos.forEach(function (n) { document.addEventListener(n, tragar, true); });
+      setTimeout(function () { eventos.forEach(function (n) { document.removeEventListener(n, tragar, true); }); }, 650);
+      return true;
+    }
+    function deAdentro(t) { return !!(t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')); }
+    el.classList.add('con-menu');
+    el.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' || ev._mantenido || deAdentro(ev.target) || (ev.target.closest && ev.target.closest('.fila-der'))) return;
+      ev._mantenido = true;   // si hay filas anidadas, solo la de más adentro cuenta
+      x0 = ev.clientX; y0 = ev.clientY;
+      el.classList.add('manteniendo');
+      clearTimeout(reloj);
+      reloj = setTimeout(function () {
+        reloj = null;
+        el.classList.remove('manteniendo');
+        if (abrir()) { if (navigator.vibrate) try { navigator.vibrate(12); } catch (x) {} }
+      }, MANTENER_MS);
+    });
+    el.addEventListener('pointermove', function (ev) {
+      if (reloj && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > MANTENER_PX) soltar();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, soltar); });
+    /* el clic que viene al soltar después de mantener no abre la fila */
+    el.addEventListener('click', function (ev) {
+      if (Date.now() - abrioHace < 700) { ev.stopPropagation(); ev.preventDefault(); abrioHace = 0; }
+    }, true);
+    /* clic derecho en la compu; en Android el mantener también llega como «contextmenu» */
+    el.addEventListener('contextmenu', function (ev) {
+      if (deAdentro(ev.target) || ev._menuAbierto) return;
+      ev._menuAbierto = true;
+      ev.preventDefault();
+      if (Date.now() - abrioHace < 700) return;   // ya lo abrió el reloj
+      soltar();
+      var punto = { getBoundingClientRect: function () { return { left: ev.clientX, right: ev.clientX, top: ev.clientY, bottom: ev.clientY - 6 }; } };
+      abrir(App.angosto() ? el : punto);
+    });
   };
   /* App.caja(hijos, clase?) → div.caja: el fondo de panel, radio 12 y el anillo fino donde van las filas */
   App.caja = function (hijos, clase) { return h('div.caja' + (clase ? '.' + clase : ''), hijos); };
@@ -1966,6 +2089,45 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       } }, mini || App.icono('clip'), h('span', nombre),
       quitar ? h('button.btn.fantasma.chico.icono', { type: 'button', title: 'Sacar de la tarea', onclick: function (e) { e.stopPropagation(); quitar(r); } }, App.icono('cerrar')) : null);
     }));
+  };
+
+  /* Las fotos que mandaste, grandes dentro de tu burbuja (como WhatsApp): una sola, ancha; varias, de a dos y hasta cuatro,
+     la última con «+N». `items`: [{nombre, ruta}] (guardadas en la oficina) o [{nombre, src}] (recién mandadas, todavía sin
+     ruta) o [{nombre}] (solo el nombre). Devuelve {fotos, otros}: la grilla (o null) y los chips del resto de los archivos. */
+  var ADJ_SE_VE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;   // heic no lo dibuja el navegador: va como chip
+  App.Adjuntos.galeria = function (items) {
+    items = items || [];
+    var fotos = items.filter(function (i) { return ADJ_SE_VE.test(i.nombre || '') && (i.ruta || i.src); });
+    var otros = items.filter(function (i) { return fotos.indexOf(i) < 0; });
+    var conRuta = otros.filter(function (i) { return i.ruta; }).map(function (i) { return i.ruta; });
+    var sinRuta = otros.filter(function (i) { return !i.ruta; });
+    var chips = conRuta.length ? App.Adjuntos.chips(conRuta) : null;
+    if (sinRuta.length) {
+      chips = chips || h('div.adjuntos');
+      sinRuta.forEach(function (i) { chips.appendChild(h('div.adjunto', App.icono('clip'), h('span', i.nombre))); });
+    }
+    if (!fotos.length) return { fotos: null, otros: chips };
+    var MAX = 4, ven = fotos.slice(0, MAX), resto = fotos.length - ven.length;
+    var grilla = h('div.adj-fotos.n' + Math.min(ven.length, 4));
+    ven.forEach(function (f, k) {
+      var img = h('img', { alt: f.nombre });
+      var celda = h('button.adj-foto', { type: 'button', title: f.nombre, 'aria-label': 'Ver ' + f.nombre, onclick: function (e) {
+        e.stopPropagation();
+        if (img.src && App.ChatRico) App.ChatRico.verImagen(img.src, f.nombre, f.ruta);
+      } }, img, k === ven.length - 1 && resto > 0 ? h('span.adj-foto-mas', '+' + resto) : null);
+      img.addEventListener('error', function () { celda.classList.add('sin-vista'); celda.appendChild(h('span.adj-foto-nom', App.icono('clip'), f.nombre)); });
+      if (f.src) img.src = f.src;
+      else if (App.ChatRico && App.ChatRico.cargarImagen) App.ChatRico.cargarImagen(f.ruta).then(function (src) { img.src = src; }, function () { img.dispatchEvent(new Event('error')); });
+      grilla.appendChild(celda);
+    });
+    return { fotos: grilla, otros: chips };
+  };
+  /* para un mensaje recién mandado: las fotos que leyó el campo de adjuntos ({nombre, base64}), como {nombre, src} */
+  var ADJ_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' };
+  App.Adjuntos.fotosLeidas = function (leidos) {
+    return (leidos || []).filter(function (a) { return ADJ_SE_VE.test(a.nombre || ''); }).map(function (a) {
+      return { nombre: a.nombre, src: 'data:' + ADJ_MIME[a.nombre.split('.').pop().toLowerCase()] + ';base64,' + a.base64 };
+    });
   };
 
   /* imagen de retrato con carga diferida. Al pasar el mouse dice quién es y qué hace (donde se ve la cara sola) */

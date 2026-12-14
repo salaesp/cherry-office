@@ -18,16 +18,24 @@ App.Nav = (function () {
      mismos íconos, así se reconocen igual). `barra`: va en la barra de abajo del celular; las demás, en «Más».
      `soloCompu`: no existe en el modo celular (movil.js: sin oficina pixel). En el modo celular la barra es
      Bandeja · Equipo · Trabajo y Archivos va en «Más»; en un navegador angosto, Bandeja · Equipo · Archivos. */
+  /* Tres lugares (los bocetos «Ideas de Duet»): Hablar (la charla con la secretaría, que reparte), Pendiente (la Bandeja:
+     lo que te espera y tu agenda) y Hecho (todo lo que salió de la oficina). Lo demás es la «sala de máquinas»: en la
+     compu, en el dock a la derecha del micrófono; en el celular, en «Más». `seccion`: a qué sección real lleva (Hablar
+     es la charla de la secretaría dentro de Equipo). */
   var SECCIONES = [
-    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', barra: true },
+    { id: 'hablar', texto: 'Hablar', icono: 'charla', ruta: '#/hablar', barra: true, seccion: 'equipo' },
+    { id: 'bandeja', texto: 'Pendiente', icono: 'bandeja', ruta: '#/bandeja', barra: true },
+    { id: 'hecho', texto: 'Hecho', icono: 'libro', ruta: '#/hecho', barra: true },
     /* la maqueta: es lo que queda al cerrar la ventana (el punto rojo o Esc), así que no lleva botón en el dock (`dock: false`) */
     { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina', soloCompu: true, dock: false },
-    { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', barra: true },
-    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', barra: !App.movil },
+    { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', barra: false },
+    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', barra: false },
     /* Trabajo lleva también los proyectos (proyectos.js): arriba de su vista va la franja, y la lista y cada proyecto
        viven en #/trabajo/proyectos */
-    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', barra: !!App.movil }
+    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', barra: false }
   ].filter(function (s) { return !(App.movil && s.soloCompu); });
+  /* ¿la charla abierta (o la de la ruta) es la de la secretaría? Entonces se está en «Hablar» */
+  function esHablar(id) { var sa = App.secretaria && App.secretaria(); return !!(sa && id && sa.id === id); }
   /* modo del panel -> sección y subsección (el agente depende de la pestaña: la charla en Charlas, la ficha en Equipo) */
   var LUGAR = {
     reunion: ['equipo', 'reuniones'],
@@ -41,7 +49,7 @@ App.Nav = (function () {
   function lugarDe(modo) {
     if (modo === 'agente') return ['equipo'];
     /* el panel de entregas vive en dos lugares: la Bandeja (lo que falta revisar) y Archivos › Entregas (todo) */
-    if (modo === 'entregables' && App.Entregables.donde() === 'archivos') return ['archivos', 'entregables'];
+    if (modo === 'entregables' && App.Entregables.donde() === 'archivos') return ['hecho'];
     return LUGAR[modo];
   }
   var seccion = null, sub = null;
@@ -57,7 +65,7 @@ App.Nav = (function () {
     var p = (location.hash || '').replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
     // #/reuniones/<id> es una reunión: se ve dentro de Equipo › Reuniones
     // #/charlas/… y #/proyectos/… son rutas viejas (se redirigen a Equipo y a Trabajo en aplicar)
-    var sec = p[0] === 'reuniones' || p[0] === 'charlas' || p[0] === 'proyectos' || SECCIONES.some(function (s) { return s.id === p[0]; }) ? p[0] : 'oficina';
+    var sec = p[0] === 'reuniones' || p[0] === 'charlas' || p[0] === 'proyectos' || p[0] === 'hablar' || p[0] === 'hecho' || SECCIONES.some(function (s) { return s.id === p[0]; }) ? p[0] : 'oficina';
     return { sec: sec, a: p[1] || null, b: p[2] || null, resto: p.slice(2).join('/') };
   }
   /* la ruta válida más cercana a `r`, o null si `r` ya lleva a algo */
@@ -96,7 +104,7 @@ App.Nav = (function () {
         if (s.id === 'bandeja' && App.Hoy && App.Hoy.alTocar && App.Hoy.alTocar()) return;   // en la compu, la lista de Hoy sube del dock (hoy.js)
         var app = App.dom.app;   // con la lista plegada, tocar la sección en la que estás la muestra encima
         if (s.id === seccion && app.classList.contains('lista-plegada')) { app.classList.toggle('lista-ver'); return; }
-        ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id));
+        ir(s.id === 'oficina' || s.id === 'hablar' ? s.ruta : rutaSeccion(s.id));
       } },
         App.icono(s.icono), h('span', s.texto), op.insignias && op.insignias[s.id] ? op.insignias[s.id] : null);
       dom.items[s.id] = b;
@@ -105,7 +113,11 @@ App.Nav = (function () {
     /* en la compu el riel es un dock abajo al centro (dock.css) y la secretaría va al medio: microfono.js pinta su botón acá */
     if (!App.movil) { dom.sec = h('div.riel-sec'); items.splice(Math.ceil(items.length / 2), 0, dom.sec); }
     /* en el celular también va al medio, entre Equipo y Trabajo, del tamaño de un botón más (bocetos/movil/secretaria-y-hoy.html) */
-    else { dom.sec = h('div.riel-sec-movil'); items.splice(2, 0, dom.sec); }
+    /* en el celular, la cara de la secretaría ES «Hablar» (tocar abre su charla, mantener graba): va primera y el botón
+       «Hablar» común solo se ve si no hay secretaría (tarjetas.css) */
+    else { dom.sec = h('div.riel-sec-movil'); items.unshift(dom.sec); }
+    /* en la compu, lo de la derecha del micrófono es la sala de máquinas: una rayita la separa de los tres lugares */
+    if (!App.movil) items.splice(items.indexOf(dom.sec) + 1, 0, h('span.riel-div.riel-maquinas'));
     dom.riel = h('nav.riel',
       /* sin logo: llevaba a Ajustes › General, lo mismo que el botón Ajustes */
       h('button.riel-nuevo', { title: 'Nuevo…', 'data-globo': 'nuevo', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas'), h('span', 'Nuevo')),
@@ -130,7 +142,7 @@ App.Nav = (function () {
      cualquier «⋯». El modo celular no tiene buscar (⌘K es de la compu) y agrega los avisos del teléfono (push.js). */
   function menuMas(ancla) {
     var items = itemsVersion().concat(SECCIONES.filter(function (s) { return !s.barra; }).map(function (s) {
-      return { texto: s.texto, icono: s.icono, accion: function () { ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id)); } };
+      return { texto: s.texto, icono: s.icono, accion: function () { ir(s.id === 'oficina' || s.id === 'hablar' ? s.ruta : rutaSeccion(s.id)); } };
     }));
     if (App.menuNuevo) items.push({ texto: 'Nuevo…', icono: 'mas', accion: function () { App.menuNuevo(ancla); } });
     items.push('-');
@@ -184,17 +196,32 @@ App.Nav = (function () {
     app.setAttribute('data-seccion', sec);
     /* la oficina sigue viva detrás de las secciones; solo en el celular (donde el panel la tapa entera) se pausa */
     if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar(sec !== 'oficina' && App.angosto());
-    Object.keys(dom.items || {}).forEach(function (k) {
-      dom.items[k].classList.toggle('sel', k === sec);
-      if (k === sec) dom.items[k].setAttribute('aria-current', 'page'); else dom.items[k].removeAttribute('aria-current');
-    });
-    /* celular: una sección que no está en la barra (Archivos) marca «Más», que es por donde se entra */
-    var mas = dom.riel && dom.riel.querySelector('.riel-mas');
-    if (mas) mas.classList.toggle('sel', !!dom.items[sec] && dom.items[sec].classList.contains('riel-no-movil') && App.angosto());
     marcarDetalle();
     pintarLista();
   }
+  /* el botón de la barra que corresponde a la sección: en Equipo, con la charla de la secretaría abierta, es «Hablar» */
+  function botonDe(sec) {
+    if (sec !== 'equipo') return sec;
+    var r = leer();
+    /* el hilo de un encargo (abierto desde Hablar) sigue siendo Hablar */
+    var hilo = r.sec === 'equipo' && App.Agente && App.Agente.hiloAbierto && App.Agente.hiloAbierto(r.a);
+    return r.sec === 'hablar' || (r.sec === 'equipo' && esHablar(r.a)) || hilo ? 'hablar' : 'equipo';
+  }
+  function marcarBoton() {
+    var boton = botonDe(seccion);
+    Object.keys(dom.items || {}).forEach(function (k) {
+      dom.items[k].classList.toggle('sel', k === boton);
+      if (k === boton) dom.items[k].setAttribute('aria-current', 'page'); else dom.items[k].removeAttribute('aria-current');
+    });
+    /* celular: una sección que no está en la barra (Equipo, Archivos, Trabajo) marca «Más», que es por donde se entra */
+    var cara = dom.sec && dom.sec.querySelector('.riel-sec-item');
+    if (cara) cara.classList.toggle('sel', boton === 'hablar');
+    if (App.dom && App.dom.app) App.dom.app.classList.toggle('en-hablar', boton === 'hablar');
+    var mas = dom.riel && dom.riel.querySelector('.riel-mas');
+    if (mas) mas.classList.toggle('sel', !!dom.items[boton] && dom.items[boton].classList.contains('riel-no-movil') && App.angosto());
+  }
   function marcarDetalle() {
+    marcarBoton();
     var m = App.modoDerecho ? App.modoDerecho() : null;
     App.dom.app.classList.toggle('con-detalle', seccion !== 'oficina' && !!m && m !== 'vacio');
     App.dom.app.setAttribute('data-ancho', anchoDe(seccion, m));
@@ -256,6 +283,7 @@ App.Nav = (function () {
   /* El panel vacío de una sección (nada elegido todavía). Cierra lo que hubiera con su limpieza de siempre. */
   function vacio() {
     if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // Trabajo no tiene lista ni panel vacío: es su vista
+    if (seccion === 'hecho') { App.Entregables.archivo(); return; }   // Hecho tampoco: es su lista (entregables.js)
     if (seccion === 'bandeja') { if (App.modoDerecho() !== 'parte') App.Parte.abrir(); return; }   // la Bandeja tampoco: es su lista (parte.js)
     if (App.modoDerecho() && App.modoDerecho() !== 'vacio') App.cerrarDerecho(true);
     var der = App.dom.derecho;
@@ -326,6 +354,13 @@ App.Nav = (function () {
       /* modo celular: sin oficina ni pantallas de la compu; la Bandeja abre directo en Hoy (que junta todo lo que espera) */
       if (App.movil && deLaCompu(r)) { empujar('#/bandeja/hoy', true); r = leer(); }
       if (App.movil && r.sec === 'bandeja' && !r.a) { empujar('#/bandeja/hoy', true); r = leer(); }
+      /* #/hablar: la charla con la secretaría (Hablar). Sin secretaría, la lista de Equipo */
+      if (r.sec === 'hablar') {
+        var sh = App.secretaria && App.secretaria();
+        empujar(sh ? '#/equipo/' + encodeURIComponent(sh.id) + (r.a ? '/' + r.a : '') : '#/equipo', true); r = leer();
+      }
+      /* rutas viejas: «Entregas» vivía en Archivos; ahora es Hecho */
+      if (r.sec === 'archivos' && r.a === 'entregables') { empujar('#/hecho' + (r.b ? '/' + r.b : ''), true); r = leer(); }
       /* rutas viejas: lo que esperaba tu revisión vivía en Archivos */
       if (r.sec === 'archivos' && r.a === 'revisar') { empujar('#/bandeja/revisar' + (r.b ? '/' + r.b : ''), true); r = leer(); }
       /* rutas viejas: Charlas ya no existe; las charlas y las reuniones viven en Equipo */
@@ -373,6 +408,11 @@ App.Nav = (function () {
           else if (esPest) { if (!(m === 'agente' && App.Agente.actual() === r.a && App.Agente.lado() === r.b)) App.Agente.abrir(r.a, r.b); }
           else if (!(enChat && App.Agente.actual() === r.a)) App.Agente.abrir(r.a, 'chat');
         } else vacio();
+      } else if (r.sec === 'hecho') {
+        ponerSeccion('hecho');
+        var eh = m === 'entregables' && App.Entregables.donde() === 'archivos' ? App.Entregables.abierta() : undefined;
+        if (r.a) { if (eh !== +r.a) App.Entregables.archivo(+r.a); }
+        else if (eh !== null || traer === true) App.Entregables.archivo();
       } else if (r.sec === 'reuniones') {
         ponerSeccion('equipo', 'reuniones');
         if (r.a) { if (!(m === 'reunion' && App.Reunion.abierta() === r.a)) App.Reunion.ver(r.a); }
@@ -388,11 +428,6 @@ App.Nav = (function () {
         else if (r.a === 'memoria') { if (m !== 'conocimiento') App.Conocimiento.abrir(); }
         /* #/archivos/gente/<slug>: la ficha linda de una persona (gente.js); sin slug, la lista */
         else if (r.a === 'gente') { if (m !== 'gente' || App.Gente.abierta() !== (r.b || null) || traer === true) App.Gente.abrir(r.b || null); }
-        else if (r.a === 'entregables') {
-          var ea = m === 'entregables' && App.Entregables.donde() === 'archivos' ? App.Entregables.abierta() : undefined;
-          if (r.b) { if (ea !== +r.b) App.Entregables.archivo(+r.b); }
-          else if (ea !== null) App.Entregables.archivo();
-        }
         else if (r.a === 'carpeta') { if (!(m === 'carpeta' && App.Carpeta.ruta() === (r.resto || ''))) App.Carpeta.abrir(r.resto || ''); }
         else vacio();
       } else if (r.sec === 'trabajo') {
@@ -437,7 +472,7 @@ App.Nav = (function () {
     if (modo === 'reunion') return '#/reuniones/' + encodeURIComponent((App.Reunion.abierta && App.Reunion.abierta()) || '');
     if (modo === 'entregables') {
       var e = App.Entregables.abierta();
-      return (App.Entregables.donde() === 'archivos' ? '#/archivos/entregables' : '#/bandeja/revisar') + (e ? '/' + e : '');
+      return (App.Entregables.donde() === 'archivos' ? '#/hecho' : '#/bandeja/revisar') + (e ? '/' + e : '');
     }
     if (modo === 'permisos') return '#/bandeja/permisos';
     if (modo === 'parte') return '#/bandeja/hoy';
@@ -478,6 +513,7 @@ App.Nav = (function () {
     if (seccion === 'oficina' || silencioso) { marcarDetalle(); return; }
     if (!aplicando && history.state && history.state.volver) { history.back(); return; }
     if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // cerrar una corrida o el editor vuelve a Trabajo
+    if (seccion === 'hecho') { if (!aplicando) empujar('#/hecho', true); App.Entregables.archivo(); return; }   // cerrar una entrega vuelve a la lista de Hecho
     /* cerrar una entrega o el historial vuelve a la Bandeja (no tiene columna de lista a la que volver) */
     if (seccion === 'bandeja') { if (!aplicando) empujar('#/bandeja/hoy', true); App.Parte.abrir(); return; }
     vacio();
@@ -623,10 +659,11 @@ App.Nav = (function () {
     return preguntando;
   }
   /* mandaste un mensaje: si es la primera de esa charla, va a la lista ya (con tu mensaje de título) */
-  function anotarCharla(agente, sid, texto) {
+  /* `tit`: el título que le puso el modelo al tema nuevo (agente.js), si lo tiene; si no, lo primero que se dijo */
+  function anotarCharla(agente, sid, texto, tit) {
     if (!sid || (sesiones || []).some(function (s) { return s.session === sid; })) return;
     var t = (texto || '').replace(/\s+/g, ' ').trim();
-    var s = { session: sid, agente: agente, titulo: t, ultimo: t, de: 'u', ts: Date.now() / 1000, n: 1 };
+    var s = { session: sid, agente: agente, titulo: tit || t, ultimo: t, de: 'u', ts: Date.now() / 1000, n: 1 };
     pendientes[sid] = s;
     if (sesiones) sesiones.unshift(s);
   }
@@ -827,7 +864,6 @@ App.Nav = (function () {
       fila('bombilla', 'Memoria', 'memoria', '#/archivos/memoria'),
       fila('libro', 'Biblioteca', 'biblioteca', '#/archivos/biblioteca', d.navBib),
       fila('personas', 'Gente', 'gente', '#/archivos/gente'),
-      fila('bandeja', 'Entregas', 'entregables', '#/archivos/entregables'),
       fila('carpeta', 'Carpeta de la oficina', 'carpeta', '#/archivos/carpeta')]))));
   }
 
@@ -903,7 +939,7 @@ App.Nav = (function () {
       if (actual && vis.indexOf(actual) < 0) vis.push(actual);
       vis.forEach(function (s) { filas.push(s.tarea ? filaDeTarea(id, s, s === actual) : filaCharla(id, s, s === actual)); });
       if (filas.length) charlas.appendChild(App.caja(filas));
-      else charlas.appendChild(sesiones ? vacioLado('Todavía no charlaron.') : App.cargando());
+      else charlas.appendChild(sesiones ? vacioLado('Todavía no charlaron.') : App.esqueleto(3, 'Trayendo las charlas…'));
       /* las que se ven, por detrás: al tocarlas ya están (después de lo que pide la charla abierta) */
       var aPre = vis.map(function (s) { return s.session; });
       setTimeout(function () { if (App.Agente.precargar) App.Agente.precargar(id, aPre); }, 600);
@@ -937,7 +973,7 @@ App.Nav = (function () {
     var guardado = ladoCache[id] || (ladoCache[id] = {});
     function alDia(clave, cont, traer, pintar) {
       var previo = guardado[clave];
-      if (previo) pintar(previo.lista); else cont.appendChild(App.cargando());
+      if (previo) pintar(previo.lista); else cont.appendChild(App.esqueleto(3));
       traer().then(function (lista) {
         var js = JSON.stringify(lista);
         if (previo && previo.js === js) return;
@@ -1124,16 +1160,21 @@ App.Nav = (function () {
   });
 
   return {
+    botonActual: function () { return botonDe(seccion); },
     riel: riel, slotSecretaria: function () { return dom.sec || null; }, acomodar: acomodar, aplicar: aplicar, ir: ir, alAbrir: alAbrir, alCerrar: alCerrar, refrescar: refrescar, anotarCharla: anotarCharla,
     seccion: function () { return seccion; }, enSeccion: function () { return !!seccion && seccion !== 'oficina'; },
     nombreSeccion: function () { var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : ''; },
     /* el nombre de la lista a la que vuelve «‹» en el celular, o null si la sección no tiene lista (Trabajo; la Bandeja
        del modo celular, que es Hoy) */
     listaPadre: function () {
-      if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'bandeja') return null;
+      if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'bandeja' || seccion === 'hecho') return null;
+      /* en «Hablar» (la charla de la secretaría) no hay lista a la que volver: es uno de los tres lugares */
+      if (seccion === 'equipo' && botonDe('equipo') === 'hablar') return null;
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, precargarCharlas: precargarCharlas, ladoPersona: ladoPersona,
+    /* «Hablar» (agente.js): las charlas anteriores de la secretaría van arriba de la abierta, una tras otra */
+    charlasDe: function (id) { return sesiones ? charlasDe(id) : null; }, cargarCharlas: cargarSesiones, tituloDe: titulo,
     todasLasCharlas: todasLasCharlas, ultimaCharla: ultimaCharla, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createBackend } from '../../src/backend.js'
 import { Config, vozPedida } from '../../src/config.js'
 import { audioDe } from '../../src/audio.js'
-import { eleccionHabla, eleccionTranscripcion, eleccionVivo, instruccionesLive, instruccionesVivo, wavSilencio } from '../../src/voz.js'
+import { eleccionHabla, eleccionTranscripcion, eleccionVivo, instruccionesLive, instruccionesVivo, saludoLlamada, wavSilencio } from '../../src/voz.js'
 import { leerWav, sinAlucinaciones } from '../../src/audio.js'
 import { Sandbox } from '../support/sandbox.js'
 import { llamar, oficina } from '../support/en-proceso.js'
@@ -220,7 +220,9 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     const vistos = openaiFalso(() => ({ status: 200, json: { value: 'ek_EFIMERA', expires_at: 1900000000, session: {} } }))
     const r = await llamar(b, 'POST', '/api/voz/vivo', { agente: 'ana' })
     expect(r.status).toBe(200)
-    expect(r.obj).toEqual({ clave: 'ek_EFIMERA', expira: 1900000000, modelo: 'gpt-realtime-2.1-mini', voz: 'cedar' })
+    // `saludo`: lo primero que dice al atender, con el nombre de quien llama (para que se note que conectó)
+    expect(r.obj).toEqual({ clave: 'ek_EFIMERA', expira: 1900000000, modelo: 'gpt-realtime-2.1-mini', voz: 'cedar', saludo: saludoLlamada('Ana') })
+    expect(r.obj.saludo).toMatch(/Saludá a Ana con un hola y su nombre/)
     expect(JSON.stringify(r.obj)).not.toContain('sk-PRUEBA')
     expect(vistos[0]!.url).toBe('https://api.openai.com/v1/realtime/client_secrets')
     expect(vistos[0]!.auth).toBe('Bearer sk-PRUEBA-123456')
@@ -277,6 +279,8 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
       transport: { type: 'webrtc', sdp: 'v=0 OFERTA' },
     })
     expect(vistos[0]!.cuerpo.session.instructions).toContain('Delegation policy:')
+    // arranca saludando a quien llama, y sigue con la delegación
+    expect(vistos[0]!.cuerpo.session.input).toEqual([{ type: 'message', role: 'developer', content: [{ type: 'input_text', text: saludoLlamada('Ana') }] }])
     // cada forma con su puerta
     expect((await llamar(b, 'POST', '/api/voz/vivo', { agente: 'ana' })).status).toBe(409)
     expect((await llamar(b, 'POST', '/api/voz/live', { agente: 'ana', sdp: 'no es sdp' })).status).toBe(400)

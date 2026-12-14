@@ -514,7 +514,7 @@ export function aTarjeta(m: Mensaje): TarjetaCharm {
 export type FilaAgendaCharm = { hora: string; texto: string; tipo?: 'tarea' | 'evento' }
 
 /** Lo de hoy en la agenda, como en la Bandeja: primero lo que es para hoy sin hora (tus tareas de Google Tasks vencidas,
- *  las de hoy y los eventos de todo el día, como «Para este día» y «Todo el día»), después lo que queda a su hora (los
+ *  las de hoy y los eventos de todo el día), después lo que queda a su hora (los
  *  eventos que no terminaron y tus tareas con hora que no pasaron), en orden, según la hora de la oficina. Las tareas sin
  *  fecha no van (en la Bandeja también van aparte) ni las que se están cerrando. */
 export function agendaDeHoy(agenda: Obj, ahoraMs: number, zonaMin: number, max = maxAgenda): FilaAgendaCharm[] {

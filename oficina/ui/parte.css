@@ -163,6 +163,27 @@ textarea.prop-mail-edit { display: block; width: 100%; border: 0; border-radius:
 .entregas-buscar .campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
 .entregas-mas { display: flex; justify-content: center; padding: 0 10px 16px; }
 .entregas-mas:empty { display: none; }
+/* Hecho: un artefacto fijado es una tarjeta con la página dibujada en chico (sin poder tocarla: tocar abre el visor) */
+.hecho-vivas { display: flex; flex-direction: column; gap: 12px; }
+.hecho-vivas:empty { display: none; }
+.hecho-viva { position: relative; background: var(--panel); border-radius: var(--r-caja, 12px); overflow: hidden; cursor: pointer; }
+.hecho-previa { height: 180px; overflow: hidden; position: relative; background: #fff; border-bottom: .5px solid var(--linea); pointer-events: none; }
+.hecho-previa .cargando { padding: 70px 0; justify-content: center; }
+.hecho-previa .previa-marco { width: 200%; height: 200%; border: 0; transform: scale(.5); transform-origin: 0 0; background: #fff; }
+.hecho-previa-sin { padding: 76px 0; text-align: center; color: var(--tenue); font-size: 13px; }
+.hecho-viva-hora { position: absolute; top: 10px; right: 10px; font-size: 12px; font-weight: 600; color: var(--ok); background: var(--panel);
+  border-radius: 999px; padding: 3px 9px; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.hecho-viva-hora::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; }
+.hecho-viva-pie { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.hecho-viva-pie .fila-txt { flex: 1; min-width: 0; }
+.hecho-viva-pie > .fila-marca { width: 32px; height: 32px; border-radius: var(--r-control); flex: none; object-fit: cover; image-rendering: pixelated; background: var(--fondo); }
+.hecho-viva-pie .fila-tit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hecho-viva.archivo-cambio .fila-tit::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--info); vertical-align: 1px; }
+.hecho-viva.archivo-cambio .fila-sub { color: var(--info); }
+.cuerpo-panel > .hecho-vivas + .entregas-fijadas:not(:empty) { margin-top: 0; }
+/* Hecho: un archivo que el agente reescribió desde que lo abriste lleva el punto azul junto al título */
+.fila.archivo-cambio .fila-tit::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--info); vertical-align: 1px; }
+.fila.archivo-cambio .fila-sub { color: var(--info); }
 .prop-tag.urg { color: var(--peligro); background: var(--peligro-suave); }
 
 /* «Qué pasó» en Hoy */
@@ -424,3 +445,31 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
 .acc-cambios { margin-top: 20px; }
 .acc-cambios .det-resp { margin-bottom: 10px; }
 .acc-cambios .det-nota { margin: 6px 2px 0; }
+
+/* «Clara sugiere»: qué propone y, debajo, por qué */
+.rg-sugiere .rg-frase b { font-weight: 600; }
+.rg-porque { display: block; margin-top: 2px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rg-sugiere .rg-frase { white-space: normal; }
+.rg-sugiere .rg-frase > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+
+/* Pendiente (lienzo, «Pendiente, rehecho»): «Hoy | Todo» arriba de todo; sin nada que te espere, una línea chica; en
+   «Todo», al final, cómo le fue hoy a la oficina (lleva a Actividad) */
+.pend-pestanas { display: flex; margin: 0 0 16px; }
+.pend-pestanas .seg { flex: none; }
+.band-fijo > .band-cuerpo { display: flex; flex-direction: column; }
+.pend-nada { display: flex; align-items: center; gap: 8px; padding: 2px 4px; font-size: var(--letra-bajada); color: var(--suave); }
+.pend-nada svg { width: 16px; height: 16px; color: var(--ok); }
+.band-izq > .pend-nada + .oculto + * { margin-top: 0; }
+.pend-actividad { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: 24px 0 0; padding: 12px 4px;
+  border: 0; border-top: 1px solid var(--separador); background: none; color: var(--tenue); font: inherit; font-size: var(--letra-bajada); text-align: left; cursor: pointer; }
+.pend-actividad:hover { color: var(--texto); }
+.pend-actividad svg { width: 14px; height: 14px; flex: none; }
+
+/* «Hecho»: los reportes automáticos de un día, juntos */
+.fila.reporte-hija[hidden], .entregas-buscar[hidden] { display: none; }
+.fila > .fila-marca.reportes-n { display: grid; place-items: center; background: var(--relleno); color: var(--suave); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fila.reportes-fila .fila-tit { color: var(--suave); }
+.fila.reportes-fila .fila-flecha svg { transition: transform .15s ease; }
+.fila.reportes-fila.abierta .fila-flecha svg { transform: rotate(90deg); }
+.fila.reporte-hija { padding-left: 28px; }
+.hecho-lupa.sel { background: var(--relleno); }

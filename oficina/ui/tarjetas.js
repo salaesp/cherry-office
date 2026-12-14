@@ -86,8 +86,71 @@ App.Tarjetas = (function () {
 
   var EST_DELEG = { propuesta: 'te_espera', esperando: '', corriendo: 'trabajando', programada: 'Programado', hecha: 'listo', fallida: 'fallo', cancelada: 'cancelada' };
   /* `op`: {enBandeja, alCambiar} */
+  /* en la charla, un encargo que ya arrancó se pliega a un renglón: la cara de quien lo hace, qué es y cómo va; tocarlo
+     abre su hilo (la charla del colega con ese encargo). Lo que espera algo de vos sigue con la tarjeta entera. */
+  var PLEGADA = { corriendo: 'Trabajando…', hecha: 'Listo', fallida: 'No pudo', cancelada: 'No se lo pasó' };
+  function plegada(t) {
+    var a = (App.agente && App.agente(t.para)) || { id: t.para, nombre: t.para };
+    var abrir = function () {
+      if (t.hilo) App.Agente.abrirHilo(t.para, t.hilo, { titulo: t.nombre, de: t.agente, creado: t.creado });
+    };
+    var linea = t.tePregunta ? nombre(t.para) + ' te hace una pregunta'
+      : (t.estado === 'hecha' && t.soloConfirmar && !t.entrega ? 'Confirmó que lo hizo' : PLEGADA[t.estado])
+      + (t.estado === 'fallida' && t.error ? ' · ' + t.error : '') + ' · ' + nombre(t.para);
+    var cara = a.avatar ? App.retratoImg(a, 'retrato-mini', 48) : h('span.tj-ico', App.icono('flecha'));
+    var txt = h('span.tj-pl-txt', h('span.tj-pl-nom', t.nombre), h('span.tj-pl-est', t.tePregunta ? h('i.tj-pl-punto') : t.estado === 'corriendo' ? h('span.giro') : null, linea));
+    /* listo y con entrega: lo que entregó se lee ahí mismo, debajo del renglón (sin ir al hilo ni a la Bandeja) */
+    if (t.estado === 'hecha' && t.entrega && !t.tePregunta) return enLinea(t, cara, txt, abrir);
+    var ent = t.entrega ? h('button.btn.chico', { type: 'button',
+      onclick: function (ev) { ev.stopPropagation(); App.Entregables.abrir(t.entrega); } }, 'Ver') : null;
+    return h('div.tj-plegada.' + t.estado + (t.tePregunta ? '.te-pregunta' : ''), { role: t.hilo ? 'button' : null, tabindex: t.hilo ? '0' : null, title: t.hilo ? 'Abrir el hilo con ' + nombre(t.para) : '',
+      onclick: abrir, onkeydown: function (ev) { if (ev.key === 'Enter') abrir(); } },
+      cara, txt, ent, t.hilo ? App.icono('derecha') : null);
+  }
+
+  /* el texto de cada entrega ya traída (no cambia una vez entregada) y qué tarjetas se abrieron enteras: la charla se
+     redibuja seguido y no tiene que volver a pedirla ni cerrarse sola */
+  var textos = {}, enteras = {};
+  function traerEntrega(id) {
+    if (!textos[id]) textos[id] = App.api.get('/api/entregas/' + id).then(function (r) { return r.entrega || {}; })
+      .catch(function (e) { delete textos[id]; throw e; });
+    return textos[id];
+  }
+  /* opción B de los bocetos: siempre se ve el principio del texto; «Leer todo» lo despliega y recién ahí aparecen «Abrir
+     entera» y «Charla con …». Si el texto entra entero, los enlaces van directo. */
+  function enLinea(t, cara, txt, abrirHilo) {
+    var doc = h('div.tj-ent-doc', App.cargando('Trayendo lo que entregó…'));
+    var caja = h('div.tj-ent' + (enteras[t.id] ? '.entera' : ''));
+    var etiqueta = h('span', enteras[t.id] ? 'Mostrar menos' : 'Leer todo');
+    var seguir = h('button.enlace.tj-ent-seguir', { type: 'button', hidden: true, onclick: function () {
+      enteras[t.id] = !enteras[t.id];
+      caja.classList.toggle('entera', !!enteras[t.id]);
+      etiqueta.textContent = enteras[t.id] ? 'Mostrar menos' : 'Leer todo';
+    } }, etiqueta, App.icono('abajo'));
+    var enlaces = h('span.tj-ent-enlaces',
+      h('button.enlace', { type: 'button', onclick: function () { App.Entregables.abrir(t.entrega); } }, 'Abrir entera'),
+      t.hilo ? h('button.enlace', { type: 'button', onclick: abrirHilo }, 'Charla con ' + nombre(t.para)) : null);
+    App.add(caja, doc, h('div.tj-ent-pie', seguir, h('span.tj-ent-esp'), enlaces));
+    traerEntrega(t.entrega).then(function (e) {
+      var md = App.htmlSeguro(h('div.md-doc.lectura'), App.markdown(e.texto || (e.archivos && e.archivos.length ? 'Dejó ' + (e.archivos.length === 1 ? 'un archivo' : e.archivos.length + ' archivos') + '.' : '(sin texto)')));
+      App.add(App.vaciar(doc), md);
+      /* ¿entra en el vistazo? sin «Leer todo» y con los enlaces a la vista */
+      var medir = function (n) {
+        if (!doc.isConnected) { if (n < 20) requestAnimationFrame(function () { medir(n + 1); }); return; }
+        var corta = !caja.classList.contains('entera') && doc.scrollHeight <= doc.clientHeight + 2;
+        caja.classList.toggle('corta', corta);
+        seguir.hidden = corta;
+      };
+      requestAnimationFrame(function () { medir(0); });
+    }).catch(function () {
+      caja.classList.add('corta');
+      App.add(App.vaciar(doc), h('div.tj-nota', 'No se pudo traer lo que entregó.'));
+    });
+    return h('div.tj-plegada.hecha.con-ent', h('div.tj-pl-fila', cara, txt), caja);
+  }
   function delegacion(t, op) {
     op = op || {};
+    if (!op.enBandeja && PLEGADA[t.estado] && (t.hilo || t.estado === 'cancelada')) return plegada(t);
     var para = nombre(t.para), de = nombre(t.agente);
     var cab = op.enBandeja ? de + ' te propone pasárselo a ' + para
       : t.estado === 'propuesta' ? '¿Se lo paso a ' + para + '?' : t.estado === 'cancelada' ? 'No se lo pasó a ' + para : 'Le pasó a ' + para;
@@ -95,6 +158,8 @@ App.Tarjetas = (function () {
     var cuerpo = [h('div.tj-tit', t.nombre), h('details.tj-consigna', h('summary', 'Consigna'), h('div', t.consigna))];
     if (t.estado === 'programada' && t.cuando) cuerpo.push(h('div.tj-nota', 'Para el ' + t.cuando.fecha.split('-').reverse().join('/') + ' a las ' + App.hora(t.cuando.hora) + '.'));
     if (t.estado === 'fallida' && t.error) cuerpo.push(h('div.tj-nota.error', t.error));
+    /* «solo confirmar»: dijo que lo hizo y no hubo nada más para contar, así que no hay entrega que ver */
+    if (t.estado === 'hecha' && t.soloConfirmar && !t.entrega) cuerpo.push(h('div.tj-nota', '✓ ' + para + ' confirmó que lo hizo.'));
     cuerpo.push(notaJuez(t.juezMira, t.auto && t.estado !== 'propuesta'));
     var cmp = compartido(t); if (cmp) cuerpo.push(cmp);
     var bs = [];
@@ -110,7 +175,11 @@ App.Tarjetas = (function () {
   function pregunta(t, op) {
     op = op || {};
     var abierta = t.estado === 'abierta', deTarea = !!t.tarea;
-    var ops = (t.opciones || []).map(function (o, i) {
+    /* ya contestada con una opción: queda «Elegiste …» en gris, sin la lista (bocetos: Chips) */
+    var elegida = !abierta && typeof t.elegida === 'number' && t.opciones && t.opciones[t.elegida];
+    /* opciones cortas y sin detalle: chips redondos en fila, como respuestas rápidas */
+    var chips = (t.opciones || []).length && (t.opciones || []).every(function (o) { return !o.detalle && String(o.texto || '').length <= 32; });
+    var ops = elegida ? [] : (t.opciones || []).map(function (o, i) {
       return h('button.tj-opcion' + (t.elegida === i ? '.sel' : ''), { disabled: !abierta, onclick: function (ev) { ev.currentTarget.disabled = true; decidir(t, 'responder', i, op.alCambiar); } },
         h('b', o.texto), o.detalle ? h('small', o.detalle) : null);
     });
@@ -121,11 +190,15 @@ App.Tarjetas = (function () {
       alResponder: function () { if (op.alCambiar) op.alCambiar(); } }) : null;
     var nota = !abierta || op.enBandeja ? (ops.length && abierta ? 'Tocá una opción o contestale con tus palabras.' : null)
       : 'Tocá una opción o contestale con tus palabras.';
-    var estado = abierta ? 'Te espera' : t.estado === 'vencida' ? 'Sin respuesta' : 'Respondida';
+    var estado = abierta ? 'te_espera' : t.estado === 'vencida' ? 'Sin respuesta' : t.estado === 'descartada' ? 'descartada' : 'Respondida';
     var ver = op.enBandeja ? enlaceCharla(t) : null;
+    /* sin ganas de contestar: «Descartar» la saca de la Bandeja (el agente no recibe nada) */
+    var descartar = abierta ? boton('Descartar', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }) : null;
+    var pie = [ver, descartar].filter(Boolean);
     return caja('preg' + (abierta ? '' : '.apagada'), 'bombilla', op.enBandeja ? nombre(t.agente) + ' te pregunta' : 'Te pregunta', estado,
-      [h('div.tj-tit' + (deTarea ? '.renglones' : ''), t.texto), ops.length ? h('div.tj-opciones', ops) : null, nota ? h('div.tj-nota', nota) : null, contestar],
-      ver ? [ver] : null);
+      [h('div.tj-tit' + (deTarea ? '.renglones' : ''), t.texto), ops.length ? h('div.tj-opciones' + (chips ? '.chips' : ''), ops) : null,
+       elegida ? h('div.tj-elegiste', App.icono('ok'), h('span', 'Elegiste «' + elegida.texto + '»')) : null, nota ? h('div.tj-nota', nota) : null, contestar],
+      pie.length ? pie : null);
   }
 
   var EST_ACCION = { pendiente: 'te_espera', aprobada: 'Aprobada', ejecutando: 'trabajando', hecha: 'listo', ejecutada: 'listo', descartada: 'descartada', fallida: 'fallo', error: 'fallo', deshaciendo: 'trabajando', deshecha: 'Deshecha' };
@@ -605,6 +678,69 @@ App.Tarjetas = (function () {
     return caja('ap' + (pend.length ? '' : '.apagada'), 'libro', 'Para recordar', pend.length ? 'te_espera' : 'listo', cuerpo, bs);
   }
 
+  /* «Aprobar todo» (la lista de lo que te espera en la charla, agente.js): lo que haría el botón principal de cada tarjeta,
+     como pasos {n, texto, hacer}. Un mail se guarda como borrador (nunca se manda sin mirarlo). Quedan afuera lo que
+     necesita algo tuyo: preguntas, un paso de flujo que hacés vos, cambios de la oficina con dudas; y lo que ya arranca solo. */
+  function pasosAprobar(x, op) {
+    op = op || {};
+    var hecho = function () { if (App.Actividad) setTimeout(App.Actividad.ya, 200); };
+    if (x.sk) return x.sk.estado === 'pendiente' && App.SkillsPropias ? [{ n: 1, texto: 'Se guarda la skill «' + x.sk.nombre + '»',
+      hacer: function () { return App.SkillsPropias.aceptar(x.sk.agente, x.sk.id); } }] : [];
+    if (x.ap) {
+      var ids = x.ap.filter(function (a) { return a.estado === 'pendiente'; }).map(function (a) { return a.id; });
+      if (!ids.length) return [];
+      return [{ n: ids.length, texto: ids.length === 1 ? 'Se suma 1 cosa a la memoria' : 'Se suman ' + ids.length + ' cosas a la memoria', hacer: function () {
+        return (ids.length === 1 ? App.api.post('/api/aprendizajes/' + ids[0] + '/sumar', {}) : App.api.post('/api/aprendizajes/lote', { accion: 'sumar', ids: ids }))
+          .then(function (r) { if (r && r.error) throw new Error(r.error); hecho(); });
+      } }];
+    }
+    if (x.c) {
+      var listas = x.c.filter(function (t) { return t.estado === 'lista'; });
+      if (!listas.length) return [];
+      return [{ n: listas.length, texto: listas.length === 1 ? 'Se hace el cambio en la oficina: ' + resumenDe(listas[0], x.c).titulo : 'Se hacen ' + listas.length + ' cambios en la oficina',
+        hacer: function () { return aplicar(listas, {}); } }];
+    }
+    if (x.a) {
+      var ac = x.a, P = App.Propuestas;
+      if (ac.estado !== 'pendiente' || !ac.entrega) return [];
+      return [{ n: 1, texto: ac.mail ? 'Se guarda como borrador: ' + (ac.resumen || 'el mail') : (ac.resumen || 'Se hace la propuesta'), hacer: function () {
+        var como = ac.mail ? 'borrador' : 'mandar';
+        return (P ? P.ejecutar(ac.entrega, ac, como) : App.api.post('/api/entregas/' + ac.entrega + '/ejecutar')).then(function () { vigilarAccion(ac, op.alCambiar); hecho(); });
+      } }];
+    }
+    var t = x.t;
+    if (!t) return [];
+    /* decidir() avisa el error y sigue: acá hace falta saber si falló, así que se llama a la API directo */
+    var post = function (accion, extra) {
+      var cuerpo = { accion: accion };
+      if (extra) Object.keys(extra).forEach(function (k) { cuerpo[k] = extra[k]; });
+      return App.api.post('/api/charlas/tarjetas/' + t.id, cuerpo).then(function (r) {
+        if (r && r.mensaje && App.Agente && App.Agente.enviarEn) App.Agente.enviarEn(r.mensaje.agente, r.mensaje.session, r.mensaje.texto);
+        hecho();
+      });
+    };
+    if (t.tipo === 'pregunta') return [];
+    if (t.tipo === 'flujo') {
+      var fl = t.cadena ? 'la cadena' : t.flujoNombre || t.flujo;
+      if (t.estado === 'propuesta') return [{ n: 1, texto: 'Arranca ' + fl, hacer: function () { return post('confirmar'); } }];
+      if (t.estado === 'te_espera' && t.espera === 'aprobacion') return [{ n: 1, texto: 'Se aprueba «' + t.pasoNombre + '» de ' + fl, hacer: function () { return post('aprobar'); } }];
+      return [];
+    }
+    if (t.tipo === 'proyecto' && t.estado === 'propuesta') {
+      var crear = t.modo === 'crear', soloHitos = t.modo === 'hitos';
+      var tit = crear ? ((t.nuevo || {}).titulo || t.nombre) : (t.proyectoTitulo || t.nombre);
+      var todos = function (l) { return (l || []).map(function (_, i) { return i; }); };
+      return [{ n: 1, texto: crear ? 'Se crea el proyecto «' + tit + '»' : soloHitos ? 'Se suman los hitos a «' + tit + '»' : 'La charla se suma a «' + tit + '»', hacer: function () {
+        var extra = { notas: todos(t.notas), hitos: todos(t.hitos) };
+        if (crear) extra.nuevo = { titulo: tit };
+        return post(crear ? 'crear' : 'sumar', extra);
+      } }];
+    }
+    if (t.tipo === 'proyecto' || t.tipo === 'flujo') return [];
+    /* lo demás es un pase a un colega (como en de()) */
+    return t.estado === 'propuesta' ? [{ n: 1, texto: 'Se lo pasa a ' + nombre(t.para) + ': ' + t.nombre, hacer: function () { return post('confirmar'); } }] : [];
+  }
+
   /* ¿este cambio en la oficina todavía espera a la persona? */
   function pendienteCambio(t) { return !!PENDIENTE[t.estado]; }
   function clave(x) {
@@ -616,5 +752,5 @@ App.Tarjetas = (function () {
   }
 
   return { caja: tarjeta, pregunta: pregunta, accion: accion, deshacerAccion: deshacerAccion, flujo: flujo, proyecto: proyecto, skill: skill, pedido: pedido, de: de, cambios: cambios, aprendizajes: aprendizajes,
-    esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
+    esperaTuya: esperaTuya, titulo: titulo, pasosAprobar: pasosAprobar, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

@@ -273,11 +273,13 @@ Do not guess the result while waiting.`
 
 /** Abre una sesión de GPT-Live: cambia la oferta SDP del navegador por la respuesta de OpenAI (la clave no sale de acá). En
  *  reposo (20 s sin que nadie hable) deja de inferir y cobra menos; vuelve sola cuando la persona habla. */
-export async function sesionLive(op: { clave: string; modelo: string; voz: string }, instrucciones: string, sdp: string, saludo?: string): Promise<{ sdp: string; id?: string }> {
-  // `saludo` («Probar»): arranca hablando, sin esperar a que la persona diga algo ni delegar nada
+export async function sesionLive(op: { clave: string; modelo: string; voz: string }, instrucciones: string, sdp: string, saludo?: string, atender?: string): Promise<{ sdp: string; id?: string }> {
+  // `saludo` («Probar»): arranca hablando, sin esperar a que la persona diga algo ni delegar nada.
+  // `atender` (una llamada de verdad): arranca saludando a la persona, para que se note que conectó, y después conversa y delega.
+  const decir = (t: string) => ({ input: [{ type: 'message', role: 'developer', content: [{ type: 'input_text', text: t }] }] })
   const sesion = saludo
-    ? { input: [{ type: 'message', role: 'developer', content: [{ type: 'input_text', text: saludo }] }] }
-    : { delegation: { type: 'client' }, wake_policy: { type: 'speech' }, idle_timeout_s: 20 }
+    ? decir(saludo)
+    : { delegation: { type: 'client' }, wake_policy: { type: 'speech' }, idle_timeout_s: 20, ...(atender ? decir(atender) : {}) }
   let r: Response
   try {
     r = await fetch(`${urlOpenAI}/live/sessions`, {
@@ -346,6 +348,12 @@ function pruebaDe(x: unknown): SobreVoz | undefined {
 
 /** «Probar» una llamada: se abre de verdad unos segundos, saluda y se corta (así se escucha la voz y cómo habla). */
 const PRUEBA_VOZ = 'Esto es una prueba de voz, no una conversación: no hay nada que averiguar ni que hacer.'
+/** Lo primero que dice al atender una llamada de verdad: un hola con el nombre de quien llama, para que se note que ya conectó
+ *  (sin esto la llamada arranca en silencio y no hay nada que avise que ya escucha). */
+export function saludoLlamada(duenio: string): string {
+  const quien = duenio.trim()
+  return `Acabás de atender la llamada. Saludá${quien ? ` a ${quien}` : ''} con un hola${quien ? ' y su nombre' : ''}, en una sola frase corta, para que sepa que ya estás. No hagas nada más y esperá a que hable.`
+}
 export const SALUDO_PRUEBA = 'Saludá ahora en una sola frase corta, y decí que así vas a sonar en las llamadas. Después quedate en silencio.'
 
 export class VozRouter implements SubRouter {
@@ -467,7 +475,8 @@ export class VozRouter implements SubRouter {
     const l = this.llamada('openai', agente, prueba)
     try {
       const r = prueba ? await sesionVivo(l.op, `${l.estilo}\n${PRUEBA_VOZ}`, 60, false) : await sesionVivo(l.op, instruccionesVivo(l.nombre, l.duenio, l.estilo))
-      return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: l.op.modelo, voz: l.op.voz }
+      // `saludo`: lo que el aparato le pide decir apenas se abre el canal (`response.create` con estas instrucciones)
+      return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: l.op.modelo, voz: l.op.voz, ...(prueba ? {} : { saludo: saludoLlamada(l.duenio) }) }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
     }
@@ -477,7 +486,7 @@ export class VozRouter implements SubRouter {
   async live(agente: string | undefined, sdp: string, prueba?: SobreVoz): Promise<Obj> {
     const l = this.llamada('live', agente, prueba)
     try {
-      const r = prueba ? await sesionLive(l.op, `${l.estilo}\n${PRUEBA_VOZ}`, sdp, SALUDO_PRUEBA) : await sesionLive(l.op, instruccionesLive(l.nombre, l.duenio, l.estilo), sdp)
+      const r = prueba ? await sesionLive(l.op, `${l.estilo}\n${PRUEBA_VOZ}`, sdp, SALUDO_PRUEBA) : await sesionLive(l.op, instruccionesLive(l.nombre, l.duenio, l.estilo), sdp, undefined, saludoLlamada(l.duenio))
       return { sdp: r.sdp, ...(r.id ? { id: r.id } : {}), modelo: l.op.modelo, voz: l.op.voz }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
@@ -493,7 +502,7 @@ export class VozRouter implements SubRouter {
       : setupVivoGemini(l.op, instruccionesGemini(l.nombre, l.duenio, l.estilo), true, handle)
     try {
       const r = await tokenVivoGemini(l.op, setup, prueba ? 2 : 30)
-      return { token: r.token, expira: r.expira, url: `${wsGemini}.BidiGenerateContentConstrained`, setup, modelo: l.op.modelo, voz: l.op.voz, ...(prueba ? { saludo: SALUDO_PRUEBA } : {}) }
+      return { token: r.token, expira: r.expira, url: `${wsGemini}.BidiGenerateContentConstrained`, setup, modelo: l.op.modelo, voz: l.op.voz, ...(prueba ? { saludo: SALUDO_PRUEBA } : handle ? {} : { saludo: saludoLlamada(l.duenio) }) }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
     }

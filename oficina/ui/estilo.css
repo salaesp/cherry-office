@@ -128,10 +128,53 @@
 @media (min-width: 2400px) { :root { --charla: 680px; --escritorio: 960px; --escritorio-ancho: 1440px; } }
 * { box-sizing: border-box; }
 html, body, #raiz { margin: 0; height: 100%; background: var(--fondo); color: var(--texto); }
-/* el ícono mientras cargan los scripts (index.html): aparece de a poco, así en una carga rápida ni se nota */
-.arrancando { height: 100%; display: grid; place-items: center; }
-.arrancando img { width: 72px; height: 72px; border-radius: 18px; opacity: 0; animation: arrancando .3s ease-out .15s forwards; }
-@keyframes arrancando { to { opacity: .9; } }
+/* ---- esqueleto: bloques grises que titilan mientras llega lo de verdad ----
+   El de arranque (index.html, «arrancando»): la pantalla con su título, filas (o burbujas en Hablar) y la barra de abajo,
+   mientras cargan los scripts. App.esqueleto (base.js) hace las filas dentro de la app, mientras llega una lista. */
+.esq { display: block; background: var(--relleno); border-radius: 6px; position: relative; overflow: hidden; }
+.esq::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--panel) 55%, transparent), transparent); animation: esq-brillo 1.3s ease-in-out infinite; }
+@keyframes esq-brillo { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .esq::after { animation: none; } .esq { animation: esq-latido 1.6s ease-in-out infinite; } }
+@keyframes esq-latido { 50% { opacity: .55; } }
+.arrancando { height: 100%; display: flex; flex-direction: column; padding: max(env(safe-area-inset-top), 0px) 0 0; animation: arr-entra .2s ease-out; }
+@keyframes arr-entra { from { opacity: 0; } }
+.arr-cab { padding: 12px 20px 6px; min-height: 54px; }
+.arr-titulo { font-size: 28px; font-weight: 700; letter-spacing: -.4px; }
+.arr-seg { width: 120px; height: 30px; margin: 8px 20px 6px; border-radius: var(--r-control, 9px); }
+.arr-lista { padding: 14px 16px 0; display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+.arr-fila { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: .5px solid var(--separador); }
+.arr-cara { width: 32px; height: 32px; border-radius: 50%; flex: none; }
+.arr-txt { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.arr-l1 { height: 12px; width: 72%; } .arr-l1.c { width: 54%; }
+.arr-l2 { height: 10px; width: 40%; opacity: .7; } .arr-l2.c { width: 28%; }
+.arr-charla { display: none; flex: 1; flex-direction: column; gap: 14px; padding: 18px 16px 0; overflow: hidden; }
+.arr-burbuja { height: 58px; width: 68%; border-radius: 18px; }
+.arr-burbuja.yo { align-self: flex-end; width: 52%; height: 40px; } .arr-burbuja.yo.c { width: 38%; }
+.arr-burbuja.larga { height: 96px; width: 80%; }
+.arr-escribir { margin-top: auto; margin-bottom: 14px; height: 46px; border-radius: 23px; }
+.arrancando[data-l="hablar"] .arr-lista, .arrancando[data-l="charla"] .arr-lista { display: none; }
+.arrancando[data-l="hablar"] .arr-charla, .arrancando[data-l="charla"] .arr-charla { display: flex; }
+.arrancando:not([data-l="bandeja"]) .arr-seg { display: none; }
+.arr-barra { display: flex; justify-content: space-around; margin: 0 12px max(12px, env(safe-area-inset-bottom)); padding: 10px 0 8px; border-radius: 28px;
+  background: var(--panel); box-shadow: 0 2px 12px rgba(0, 0, 0, .08); color: var(--tenue); font-size: 11px; }
+.arr-barra span { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 60px; }
+.arr-barra span.sel { color: var(--texto); font-weight: 600; }
+.arr-barra i { width: 20px; height: 18px; border-radius: 5px; }
+.esq-lista { display: flex; flex-direction: column; padding: 4px 4px 0; }
+.esq-lista .arr-fila:last-child { border-bottom: 0; }
+/* «Actualizando…» (App.actualizando): pastilla chica abajo, sobre la barra de pestañas, mientras se ve lo guardado */
+.actualizando { position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 84px); z-index: 900; display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px; background: var(--panel); color: var(--suave); font-size: 12px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, .12);
+  opacity: 0; transform: translate(-50%, 6px); transition: opacity .2s, transform .2s; pointer-events: none; }
+.actualizando.ver { opacity: 1; transform: translate(-50%, 0); }
+.actualizando .giro { width: 12px; height: 12px; }
+@media (min-width: 721px) { .actualizando { bottom: 20px; } }
+/* en la compu no hay barra de abajo: el esqueleto queda como una columna al medio */
+@media (min-width: 721px) {
+  .arrancando { width: min(100%, 560px); margin: 0 auto; }
+  .arr-barra { display: none; }
+}
 body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -.01em; }
@@ -984,7 +1027,7 @@ button.adjunto:hover { background: var(--panel-2); }
   /* la reunión: una sola columna (sin lateral), al mismo ancho que la charla con sus detalles */
   .app.en-seccion .derecho[data-modo="reunion"] { width: min(calc(var(--charla) + 290px), var(--panel-max)); }
   /* lo de escritorio (biblioteca, archivos, tareas, flujos…) necesita más ancho; la oficina conserva su franja */
-  .app.en-seccion:is([data-seccion="bandeja"], [data-seccion="archivos"], [data-seccion="trabajo"]) .derecho:not([data-modo="vacio"]) { width: min(var(--escritorio), calc(var(--panel-max) - 240px)); min-width: min(440px, var(--panel-max)); }
+  .app.en-seccion:is([data-seccion="bandeja"], [data-seccion="archivos"], [data-seccion="trabajo"], [data-seccion="hecho"]) .derecho:not([data-modo="vacio"]) { width: min(var(--escritorio), calc(var(--panel-max) - 240px)); min-width: min(440px, var(--panel-max)); }
   /* la Bandeja: la lista y, al lado, el detalle de lo elegido (parte.js, bandeja-detalle.js) */
   .app.en-seccion[data-seccion="bandeja"] .derecho[data-modo="parte"] { width: min(1080px, calc(var(--panel-max) - 64px)); }
   .app.en-seccion[data-seccion] .derecho.abierto:is([data-modo="biblioteca"], [data-modo="conocimiento"], [data-modo="creador"], [data-modo="flujos-editor"], [data-modo="departamentos"], [data-modo="contratar"]) { width: min(max(640px, calc(var(--panel-max) - 400px)), var(--escritorio-ancho)); max-width: var(--panel-max); }
@@ -1066,12 +1109,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .detalles-btn[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
 .menu-charlas { width: 300px; max-width: calc(100vw - 16px); }
 .menu-charlas .menu-item:first-child { font-weight: 600; }
-/* volviste a una charla vieja: ¿seguimos acá o empezamos otra? */
-.aviso-vieja { align-self: stretch; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel-2);
-  display: flex; flex-direction: column; gap: 8px; font-size: calc(13px + var(--mas-letra)); }
-.aviso-vieja p { margin: 0; color: var(--suave); }
-.aviso-vieja p b { color: var(--texto); font-weight: 600; }
-.aviso-vieja-acc { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* columna de detalles */
 .relacionado > .der-cuerpo { flex: 1; min-height: 0; overflow-y: auto; }
@@ -1183,8 +1220,8 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   /* Revisar una entrega: sube desde abajo como las demás hojas */
   .hoja-revisar { max-width: none; }
   /* escribiendo en una charla: la barra de abajo y lo que sobra de la cabecera se esconden para que se vea la charla */
-  .app:has(.redactar textarea:focus) { --alto-pestanas: 0px; }
-  .app:has(.redactar textarea:focus) .riel { display: none; }
+  .teclado .app:has(.redactar textarea:focus) { --alto-pestanas: 0px; }
+  .teclado .app:has(.redactar textarea:focus) .riel { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .emergente.acciones-hoja { animation: none; } }
 
@@ -1439,6 +1476,16 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .rot .seccion-acc .btn, .rot .seccion-acc { color: var(--texto); font-size: var(--letra-bajada); }
 .boton-mas svg { stroke-width: 3; }
 
+/* ---- mantener apretada una fila (App.mantener): se achica un poco mientras se mantiene; en el celular no se
+   selecciona texto ni sale el menú del sistema; `sinPuntos`: el «⋯» solo se ve con mouse ---- */
+.con-menu { transition: transform var(--t-rapida), background var(--t-rapida); }
+.con-menu.manteniendo { transform: scale(.985); background: var(--seleccion); }
+@media (pointer: coarse) {
+  .con-menu { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .fila-der > .boton-mas.solo-compu { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .con-menu.manteniendo { transform: none; } }
+
 /* ---------------- Equipo: sin leer, como en Slack (app.js ordenarEquipo, nav.js filtroSinLeer) ----------------
    Quien te respondió y no lo viste (.con-aviso) va primero en su departamento y en negrita; el título del departamento lo
    pliega (plegado, igual se ve lo sin leer) y dice «N sin leer». Con «Sin leer» quedan solo esas. */
@@ -1467,3 +1514,50 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .eq-chip { height: 28px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--relleno); color: var(--texto); font: inherit; font-size: calc(13px + var(--mas-letra)); font-weight: 500; cursor: pointer; }
 .eq-chip:hover { background: var(--relleno-hover); }
 .eq-chip.sel { background: var(--acento); color: var(--sobre-acento); }
+
+/* Hecho (entregables.js en #/hecho): como Trabajo, sin columna de lista; la vista es una sola. En el celular la lista es
+   la pantalla de inicio del lugar: sin × */
+.app[data-seccion="hecho"] .ventana > .lista-col { display: none !important; }
+@media (min-width: 721px) { .app.en-seccion[data-seccion="hecho"] .ventana { --lista-v: 0px; } }
+.modo-movil .app[data-seccion="hecho"] .derecho[data-modo="entregables"] .cab-panel:not(:has(.volver)) .cerrar-panel { display: none; }
+/* la sala de máquinas, separada de los tres lugares en el dock */
+html:not(.modo-movil) .riel-maquinas { opacity: .6; }
+
+/* ---------- «Hablar»: una sola charla seguida (lienzo, «Hablar, rehecho») ---------- */
+/* en el campo, solo «+», el texto y el micrófono: el modelo y la voz se abren desde el «⋯» de arriba */
+.redactar-hablar .redactar-barra .selector-charla, .redactar-hablar:not(.conversando) .redactar-conversar { display: none; }
+/* cada tema: un separador chico con cuándo y de qué */
+.tema-sep { align-self: stretch; text-align: center; margin: 14px 0 2px; font-size: calc(12px + var(--mas-letra)); font-weight: 600; color: var(--tenue); }
+.tema-sep span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tema-previo { display: flex; flex-direction: column; gap: 10px; }
+.tema-mas { align-self: center; }
+/* quién habla, arriba de cada respuesta */
+.msg-quien { display: flex; align-items: center; gap: 8px; margin: 4px 0 -4px; font-size: calc(13px + var(--mas-letra)); font-weight: 600; color: var(--suave); }
+.msg-quien .retrato { width: 24px; height: 24px; border-radius: 50%; flex: none; }
+.msg-quien + .msg.a { border-top-left-radius: 6px; border-bottom-left-radius: 18px; }
+/* el hilo de un encargo: de dónde vino, arriba de todo */
+.hilo-origen { align-self: center; margin: 4px 0 6px; font-size: calc(12px + var(--mas-letra)); font-weight: 600; color: var(--tenue); }
+/* el campo de Hablar en un solo renglón (como el boceto): «+», el texto y el micrófono. Al escribir varias líneas crece */
+.redactar-hablar .redactar-caja { display: flex; align-items: flex-end; gap: 4px; padding: 6px 6px 6px 8px; border-radius: 26px; }
+.redactar-hablar .redactar-barra { display: contents; }
+.redactar-hablar .redactar-caja > textarea, .redactar-hablar .redactar-caja > textarea:focus { order: 1; flex: 1; width: auto; min-width: 0; padding: 9px 4px 7px; }
+.redactar-hablar .redactar-barra > :first-child { order: 0; align-self: flex-end; margin-bottom: 2px; }
+.redactar-hablar .redactar-barra > :not(:first-child) { order: 2; }
+.redactar-hablar .redactar-hueco { display: none; }
+details.hilo-origen { text-align: center; }
+details.hilo-origen summary { list-style: none; cursor: pointer; }
+details.hilo-origen summary::-webkit-details-marker { display: none; }
+details.hilo-origen summary::after { content: ' ›'; }
+details.hilo-origen[open] summary::after { content: ' ⌄'; }
+.hilo-pedido { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--relleno); color: var(--suave); font-weight: 400; text-align: left; white-space: pre-wrap; }
+/* después de una pausa: mientras se ve si lo nuevo es otro tema, y la pregunta si lo es (fuera de «Hablar») */
+.tema-espera { display: flex; flex-direction: column; gap: 10px; }
+.msg.u.en-espera { opacity: .7; }
+.tema-viendo { align-self: center; margin: 2px 0 4px; font-size: 13px; color: var(--tenue); animation: tema-viendo 1.2s ease-in-out infinite alternate; }
+@keyframes tema-viendo { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tema-viendo { animation: none; } }
+.tema-pregunta { align-self: stretch; margin: 4px 0; padding: 12px 14px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel-2);
+  display: flex; flex-direction: column; gap: 10px; font-size: calc(13px + var(--mas-letra)); }
+.tema-pregunta p { margin: 0; color: var(--suave); }
+.tema-pregunta p b { color: var(--texto); font-weight: 600; }
+.tema-pregunta-acc { display: flex; flex-wrap: wrap; gap: 6px; }

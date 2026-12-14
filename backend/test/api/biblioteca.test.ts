@@ -1288,6 +1288,20 @@ describe('Biblioteca', () => {
     expect(sin.status === 200 && lista(sin.obj.entregables).length === 0).toBe(true)
   })
 
+  test('entregables de todos (Hecho › Archivos): cada archivo con su carpeta, lo último modificado primero', async () => {
+    const f = await bib()
+    escribir('viejo', f.ruta('archivos/entregables/marce/viejo.md'))
+    escribir('<p>hola</p>', f.ruta('archivos/entregables/betty/tablero.html'))
+    escribir('oculto', f.ruta('archivos/entregables/.raro/x.md'))
+    fs.utimesSync(f.ruta('archivos/entregables/marce/viejo.md'), new Date(Date.now() - 86_400_000), new Date(Date.now() - 86_400_000))
+    const r = await f.get('/api/biblioteca/entregables', { todos: '1' })
+    expect(r.status).toBe(200)
+    const l = lista(r.obj.archivos)
+    expect(l.map((x) => `${str(x.agente)}/${str(x.ruta)}`)).toEqual(['betty/tablero.html', 'marce/viejo.md'])
+    const c = await f.get('/api/biblioteca/entregable', { agente: str(l[0]!.agente), ruta: str(l[0]!.ruta) })
+    expect(c.status).toBe(200)
+  })
+
   test('original: base64 hasta 8 MB; más grande devuelve solo la ruta', async () => {
     const f = await bib()
     const grande = Buffer.alloc(8 * 1_048_576 + 1, 0x61)

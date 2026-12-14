@@ -3,14 +3,14 @@
    (texto, archivos, «Listo», «Pedir cambios», «Abrir en el chat»). El contador llega con /api/actividad y se reparte a la
    barra lateral, al muro de la oficina, al Dock (junto con los avisos) y a la tecla N. Abrir una entrega NO la marca revisada.
    Dos lugares para el mismo panel (`donde`): la Bandeja (#/bandeja/revisar, lo que falta revisar) y Archivos › Entregables
-   (#/archivos/entregables, todo lo que entregaron, revisado o no, con búsqueda y por día). Cada uno guarda su filtro. */
+   (Hecho, #/hecho: todo lo que entregaron, revisado o no, con búsqueda y por día). Cada uno guarda su filtro. */
 window.App = window.App || {};
 App.Entregables = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
   var sinRevisar = 0, ultimas = [], firma = null;
-  var filtros = { bandeja: { estado: 'sin_revisar', agente: '', origen: '' }, archivos: { estado: '', agente: '', origen: '', q: '' } };
+  var filtros = { bandeja: { estado: 'sin_revisar', agente: '', origen: '' }, archivos: { estado: '', agente: '', origen: '', tipo: '', q: '' } };
   var donde = 'bandeja', filtro = filtros.bandeja;
   var recargarArchivo = null;  // con el archivo abierto: vuelve a traer la lista sin rearmar el buscador
   function ponerDonde(d) { donde = d; filtro = filtros[d]; }
@@ -132,6 +132,45 @@ App.Entregables = (function () {
     var quitar = elegido ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { filtro.agente = ''; filtro.origen = ''; alCambiar(); } }, 'Quitar filtros') : null;
     return h('div.entregas-filtros', estado, menu, quitar);
   }
+  /* ---- Archivos › Entregas («Hecho»): «De quién» y «Tipo», sin estado (lo que falta revisar vive en la Bandeja) ---- */
+  /* el tipo se deduce de lo que dejó la entrega: sus archivos (planilla, imagen, presentación, documento), el acta de una
+     reunión, o «Nota» si es solo texto */
+  var EXT_TIPO = { 'Artefacto': /\.(html?|svg|mmd|mermaid)$/i, 'Planilla': /\.(csv|tsv|xlsx?|ods)$/i, 'Imagen': /\.(png|jpe?g|gif|webp|heic)$/i,
+    'Presentación': /\.(pptx?|odp|key)$/i, 'Documento': /\.(md|txt|docx?|odt|rtf|pdf)$/i };
+  var TIPOS_HECHO = ['Artefacto', 'Documento', 'Planilla', 'Imagen', 'Presentación', 'Acta', 'Nota'];
+  var TIPOS_PLURAL = { 'Artefacto': 'Artefactos', 'Documento': 'Documentos', 'Planilla': 'Planillas', 'Imagen': 'Imágenes', 'Presentación': 'Presentaciones', 'Acta': 'Actas', 'Nota': 'Notas' };
+  /* el tipo de un archivo suelto, con los mismos nombres que el de una entrega */
+  function tipoArchivo(nombre) {
+    for (var t in EXT_TIPO) if (EXT_TIPO[t].test(nombre)) return t;
+    return 'Documento';
+  }
+  function tipoEntrega(e) {
+    if (e.origen === 'reunion') return 'Acta';
+    var rs = e.archivos || [];
+    for (var t in EXT_TIPO) if (rs.some(function (r) { return EXT_TIPO[t].test(r); })) return t;
+    return rs.length ? 'Documento' : 'Nota';
+  }
+  function barraHecho(alCambiar) {
+    var o = App.E.oficina || { agentes: [] };
+    var quien = filtro.agente === '__reunion' ? 'Actas' : filtro.agente ? nombre(filtro.agente) : '';
+    var poner = function (k, v) { return function () { filtro[k] = v; alCambiar(); }; };
+    var chip = function (texto, elegido, abrir) {
+      return h('button.chip' + (elegido ? '.sel' : ''), { type: 'button', 'aria-haspopup': 'menu', onclick: function (ev) { abrir(ev.currentTarget); } },
+        h('span', texto), h('span', { 'aria-hidden': 'true' }, ' ▾'));
+    };
+    var chipQuien = chip(quien || 'De quién', !!quien, function (ancla) {
+      var items = [{ texto: 'De todos', icono: filtro.agente ? null : 'ok', accion: poner('agente', '') },
+        { texto: 'Actas de reunión', icono: filtro.agente === '__reunion' ? 'ok' : 'reunion', accion: poner('agente', '__reunion') }];
+      o.agentes.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, icono: filtro.agente === a.id ? 'ok' : null, accion: poner('agente', a.id) }); });
+      App.menu(ancla, items);
+    });
+    var chipTipo = chip(filtro.tipo ? TIPOS_PLURAL[filtro.tipo] : 'Tipo', !!filtro.tipo, function (ancla) {
+      App.menu(ancla, [{ texto: 'Todos los tipos', icono: filtro.tipo ? null : 'ok', accion: poner('tipo', '') }]
+        .concat(TIPOS_HECHO.map(function (t) { return { texto: TIPOS_PLURAL[t], icono: filtro.tipo === t ? 'ok' : null, accion: poner('tipo', t) }; })));
+    });
+    var quitar = quien || filtro.tipo ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { filtro.agente = ''; filtro.tipo = ''; alCambiar(); } }, 'Quitar') : null;
+    return h('div.entregas-filtros', chipQuien, chipTipo, quitar);
+  }
   /* lo que se le pide a /api/entregas con el filtro de este lugar */
   function consulta(limite) {
     var q = { limite: limite };
@@ -160,7 +199,7 @@ App.Entregables = (function () {
         lista)));
     /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió */
     var q = consulta(100), k = 'entregas:' + JSON.stringify(q), previo = App.recordar.ver(k);
-    if (previo) mostrar(previo); else lista.appendChild(App.cargando('Trayendo las entregas…'));
+    if (previo) mostrar(previo); else lista.appendChild(App.esqueleto(6, 'Trayendo las entregas…'));
     api().get('/api/entregas', q).then(function (r) {
       if (App.recordar.poner(k, r) && lista.isConnected) mostrar(r);
     }).catch(function (e) { if (!previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
@@ -169,7 +208,7 @@ App.Entregables = (function () {
       if (!es.length) {
         App.vaciar(lista).appendChild(filtro.estado === 'sin_revisar' && !filtro.agente && !filtro.origen
           ? App.vacio('ok', 'Todo al día', 'Cuando un agente termine una tarea o un encargo, aparece acá.',
-            [h('button.btn', { onclick: function () { App.Nav.ir('#/archivos/entregables'); } }, 'Ver todas las entregas')])
+            [h('button.btn', { onclick: function () { App.Nav.ir('#/hecho'); } }, 'Ver todas las entregas')])
           : App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro estado o quitá los filtros.'));
         return;
       }
@@ -178,6 +217,17 @@ App.Entregables = (function () {
   }
 
   /* la marca de la fila: la cara de quien la hizo; un ícono si no hay agente (tuya, un flujo, una reunión) */
+  /* el tipo en la bajada de «Hecho», solo cuando dice algo: «Nota» (solo texto) no aporta; un aviso de Clara es un
+     «Recordatorio» */
+  function tipoVisible(e) {
+    if (e.origen === 'secretaria' && App.Propuestas.esAntes(e)) return 'Recordatorio';
+    var t = tipoEntrega(e);
+    return t === 'Nota' ? null : t;
+  }
+  /* los reportes automáticos de la secretaría («Lo de hoy…», «Buen día»): en «Hecho» van juntos, una fila por día */
+  function esReporte(e) {
+    return e.origen === 'secretaria' && !App.Propuestas.esAntes(e) && !/^Urgente:/.test(e.titulo || '') && !e.fijada;
+  }
   function marcaDe(e) {
     var a = e.agente && App.agente(e.agente);
     if (a) return a;
@@ -195,70 +245,283 @@ App.Entregables = (function () {
     App.Nav.ir('#/bandeja/revisar');
   }
 
-  /* ---------------- Archivos › Entregas: todo lo entregado ---------------- */
-  /* como la biblioteca: buscador arriba, los filtros y la lista por día, de lo más nuevo a lo más viejo. El buscador
-     no se rearma al filtrar ni cuando llega actividad nueva (solo se vuelve a traer la lista) */
+  /* ---------------- Archivos › Entregas («Hecho»): todo lo entregado ---------------- */
+  /* «Hecho» con la lupa en la cabecera (abre el buscador: busca en lo hecho y, aparte, en la biblioteca), «De quién» y
+     «Tipo», lo fijado arriba y después «De hoy» y «Antes», de lo más nuevo a lo más viejo. El buscador no se rearma al filtrar ni cuando llega actividad nueva (solo se vuelve a traer la lista) */
   function pintarArchivo() {
-    var der = App.dom.derecho, lista = h('div.entregas'), mas = h('div.entregas-mas');
-    var cab = cabecera('Entregas', '…', null, 'bandeja'), filtrosCaja = h('div'), limite = 100, pedido = 0;
-    var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar por título, texto o archivo…', value: filtro.q || '', 'aria-label': 'Buscar en las entregas' });
+    var der = App.dom.derecho, lista = h('div.entregas'), mas = h('div.entregas-mas'), bib = h('div.entregas-bib'), fijadas = h('div.entregas-fijadas');
+    var vivas = h('div.hecho-vivas'), nFijadas = 0, pedidoFij = 0, pedidoArch = 0;
+    var archivos = null, ultimaR = null, ultimoLim = 100, fijadasEnt = [], visibles = 50;   // visibles: filas que se dibujan (el resto, con «Ver más»)   // los archivos de las carpetas y lo último que se mostró
+    var repintar = function () { pintarFijado(); if (ultimaR) mostrar(ultimaR, ultimoLim); };
+    var lupa = h('button.btn.fantasma.icono.hecho-lupa', { type: 'button', title: 'Buscar en lo hecho', 'aria-label': 'Buscar en lo hecho',
+      onclick: function () { verBuscar(!cajaBuscar.hidden ? false : true); } }, App.icono('buscar'));
+    var cab = App.cabPanel({ icono: 'libro', titulo: 'Hecho', acciones: [lupa] }), filtrosCaja = h('div'), limite = 100, pedido = 0, pedidoBib = 0;
+    var hechos = 0, enBib = 0;   // cuántos resultados hay en cada lado (con una búsqueda, si ninguno tiene, se avisa)
+    var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar en lo hecho y en tu biblioteca', value: filtro.q || '', 'aria-label': 'Buscar en las entregas y en la biblioteca' });
     buscar.addEventListener('input', App.debounce(function () {
       var v = buscar.value.trim();
       if (v === filtro.q) return;
-      filtro.q = v; limite = 100; cargar();
+      filtro.q = v; limite = 100; visibles = 50; cargar();
     }, 200));
-    function pintarFiltros() {
-      App.add(App.vaciar(filtrosCaja), barraFiltros([{ valor: '', titulo: 'Todas' }, { valor: 'sin_revisar', titulo: 'Sin revisar' }, { valor: 'revisada', titulo: 'Revisadas' }],
-        function () { limite = 100; pintarFiltros(); cargar(); }));
+    /* el buscador sale con la lupa (o abierto si ya había una búsqueda); al cerrarlo se borra lo buscado */
+    var cajaBuscar = h('div.entregas-buscar', App.icono('buscar'), buscar);
+    cajaBuscar.hidden = !filtro.q;
+    function verBuscar(si) {
+      cajaBuscar.hidden = !si;
+      lupa.classList.toggle('sel', si);
+      if (si) { buscar.focus(); return; }
+      if (filtro.q) { filtro.q = ''; buscar.value = ''; limite = 100; visibles = 50; cargar(); }
     }
-    /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió */
+    function pintarFiltros() {
+      App.add(App.vaciar(filtrosCaja), barraHecho(function () { limite = 100; visibles = 50; pintarFiltros(); cargar(); }));
+    }
+    var hayFiltro = function () { return !!(filtro.agente || filtro.tipo); };
+    /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió. El tipo se
+       deduce acá, así que con uno elegido se piden más para que alcancen */
     function cargar() {
-      var n = ++pedido, lim = limite, q = consulta(lim), k = 'entregas-todas:' + JSON.stringify(q), previo = App.recordar.ver(k);
-      if (previo) mostrar(previo, lim); else if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo las entregas…'));
+      var n = ++pedido, lim = filtro.tipo ? 500 : limite, q = consulta(lim), k = 'entregas-todas:' + JSON.stringify(q), previo = App.recordar.ver(k);
+      /* la primera vez desde que se abrió la app: lo que quedó guardado en el teléfono (App.api.copia), con «Actualizando…»
+         hasta que llega lo nuevo. Solo la lista sin filtros, que es la que se guarda */
+      var deCopia = false;
+      if (!previo && JSON.stringify(q) === '{"limite":100}') {
+        var cE = api().copia('/api/entregas?limite=100');
+        if (cE) {
+          deCopia = true; previo = cE; App.recordar.poner(k, cE);
+          if (!App.recordar.ver('hecho-archivos')) { var cA = api().copia('/api/biblioteca/entregables?todos=1'); if (cA) App.recordar.poner('hecho-archivos', cA); }
+          var cF = api().copia('/api/entregas?fijadas=1&limite=50'); if (cF && !fijadasEnt.length) fijadasEnt = cF.entregas || [];
+          App.actualizando.empezar('hecho', api().copiaTs('/api/entregas?limite=100'));
+        }
+      }
+      if (!archivos) { var ka = App.recordar.ver('hecho-archivos'); if (ka) archivos = ka.archivos || []; }   // así el primer dibujo ya los trae
+      if (deCopia) pintarFijado();
+      if (previo) mostrar(previo, lim); else if (!lista.firstChild) lista.appendChild(App.esqueleto(7, 'Trayendo lo hecho…'));
       api().get('/api/entregas', q).then(function (r) {
+        if (deCopia) App.actualizando.terminar('hecho');
         if (n !== pedido || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
         if (App.recordar.poner(k, r) || !previo) mostrar(r, lim);
-      }).catch(function (e) { if (n === pedido && !previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
+      }).catch(function (e) {
+        if (deCopia) App.actualizando.terminar('hecho');
+        if (n === pedido && !previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message));
+      });
+      cargarBib();
+      cargarFijadas();
+      cargarArchivos();
+    }
+    /* los archivos de las carpetas de todos (sin pedirlos de nuevo si no cambió nada) */
+    function cargarArchivos() {
+      var n = ++pedidoArch, k = 'hecho-archivos', previo = App.recordar.ver(k);
+      if (previo && !archivos) { archivos = previo.archivos || []; repintar(); }   // (normalmente ya los puso cargar)
+      api().get('/api/biblioteca/entregables', { todos: 1 }).then(function (r) {
+        if (n !== pedidoArch || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
+        var cambio = App.recordar.poner(k, r) || !previo;
+        archivos = r.archivos || [];
+        if (cambio) repintar();
+      }).catch(function () { if (!archivos) archivos = []; });
+    }
+    /* arriba de todo: los archivos fijados (los artefactos como tarjeta con vista previa) y las entregas fijadas */
+    function pintarFijado() {
+      App.vaciar(vivas); App.vaciar(fijadas);
+      var sinFiltro = !filtro.q && !hayFiltro(), fijos = leerLS(CLAVE_FIJOS, []);
+      var fa = sinFiltro && archivos ? archivos.filter(function (x) { return fijos.indexOf(relArch(x)) >= 0; })
+        .sort(function (a, b) { return fijos.indexOf(relArch(a)) - fijos.indexOf(relArch(b)); }) : [];
+      fa.filter(function (x) { return tipoArchivo(x.nombre) === 'Artefacto'; }).forEach(function (x) { vivas.appendChild(tarjetaArchivo(x, repintar)); });
+      var otros = fa.filter(function (x) { return tipoArchivo(x.nombre) !== 'Artefacto'; });
+      nFijadas = fijadasEnt.length + fa.length;
+      if (!fijadasEnt.length && !otros.length) return;
+      var vacio = lista.querySelector('.nav-vacio'); if (vacio) App.vaciar(lista);   // el «todavía no hay» llegó antes que lo fijado
+      var cont = h('div'), cajaArch = otros.length ? App.caja(otros.map(function (x) { return filaArchivo(x, repintar); })) : null;
+      fijadas.appendChild(App.seccion('Fijado', [cajaArch, cont]));
+      if (fijadasEnt.length) pintarTarjetas(cont, fijadasEnt, cargar, { conTipo: true });
+    }
+    /* las fijadas van arriba de todo, solo sin búsqueda ni filtros (con ellos se ven en su lugar, mezcladas con el resto) */
+    function cargarFijadas() {
+      var n = ++pedidoFij;
+      if (filtro.q || hayFiltro()) { fijadasEnt = []; pintarFijado(); return; }
+      api().get('/api/entregas', { fijadas: 1, limite: 50 }).then(function (r) {
+        if (n !== pedidoFij || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
+        fijadasEnt = r.entregas || [];
+        pintarFijado();
+        if (!nFijadas && !lista.firstChild) mostrarVacio();
+      }).catch(function () { /* sin las fijadas: queda la lista */ });
+    }
+    /* la biblioteca, solo cuando se busca algo: en su propia sección, abajo, sin mezclarla con lo hecho */
+    function cargarBib() {
+      var n = ++pedidoBib, texto = filtro.q || '';
+      if (!texto || hayFiltro()) { enBib = 0; App.vaciar(bib); sinNada(); return; }
+      api().get('/api/archivos', { q: texto }).then(function (r) {
+        if (n !== pedidoBib || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
+        var ds = (r.archivos || []).slice(0, 8);
+        enBib = ds.length;
+        App.vaciar(bib);
+        if (ds.length) bib.appendChild(App.seccion('En tu biblioteca', App.caja(ds.map(function (f) {
+          var t = String(f.tipo || '').toLowerCase();
+          return App.fila({ marca: 'libro', titulo: f.titulo || f.nombre, sub: (f.snippet ? f.snippet.replace(/[\[\]]/g, '') : t ? t.toUpperCase() : 'Archivo'),
+            sub2: !!f.snippet, title: f.nombre, alTocar: function () { if (App.Biblioteca && App.Biblioteca.abrir) App.Biblioteca.abrir(f.slug); } });
+        }))));
+        sinNada();
+      }).catch(function () { if (n === pedidoBib) { enBib = 0; App.vaciar(bib); sinNada(); } });
+    }
+    /* buscando y sin nada en ningún lado: un solo aviso, no uno por sección */
+    function sinNada() {
+      if (!filtro.q || hechos || enBib) return;
+      if (lista.querySelector('.cargando, .esq-lista')) return;
+      App.vaciar(lista).appendChild(App.vacio('buscar', 'No encontré nada con «' + filtro.q + '»', 'Probá con otra palabra.'));
     }
     function mostrar(r, limite) {
+      ultimaR = r; ultimoLim = limite;
       var todas = r.entregas || [], es = soloActas(todas);
+      if (filtro.tipo) es = es.filter(function (e) { return tipoEntrega(e) === filtro.tipo; });
+      var sinFiltro = !filtro.q && !hayFiltro();
+      if (sinFiltro) es = es.filter(function (e) { return !e.fijada; });   // esas ya están arriba, en «Fijado»
       var hayMas = todas.length >= limite && limite < 500;
-      cab.ponerSub(!es.length ? (filtro.q || filtro.estado || filtro.agente || filtro.origen ? 'Nada con ese filtro' : 'Todavía no hay')
-        : (es.length === 1 ? '1 entrega' : es.length + (hayMas ? '+' : '') + ' entregas') + (sinRevisar ? ' · ' + sinRevisar + ' sin revisar' : ''));
+      /* los archivos sueltos se mezclan por fecha; con «Ver más» pendiente, solo los que caen dentro de lo traído */
+      var fijos = leerLS(CLAVE_FIJOS, []), desde = hayMas && todas.length ? todas[todas.length - 1].creada : '';
+      var sueltos = archivosParaLista(archivos || [], todas.concat(fijadasEnt)).filter(function (x) {
+        return (!sinFiltro || fijos.indexOf(relArch(x)) < 0) && (!desde || x.modificado >= desde);
+      });
+      hechos = es.length + sueltos.length;
+      /* se dibujan las primeras `visibles` (entregas y archivos juntos, por fecha): dibujar cientos de filas es lo que
+         más tarda en el celular. «Ver más» suma otras 50, y cuando se acaban las traídas pide más entregas */
+      var quedan = 0;
+      if (hechos > visibles) {
+        var fechas = es.map(function (e) { return e.creada; }).concat(sueltos.map(function (x) { return x.modificado; }))
+          .sort(function (a, b) { return new Date(b) - new Date(a); });
+        var corte = new Date(fechas[visibles - 1]).getTime();
+        var antes = es.length;
+        es = es.filter(function (e) { return new Date(e.creada).getTime() >= corte; });
+        sueltos = sueltos.filter(function (x) { return new Date(x.modificado).getTime() >= corte; });
+        quedan = hechos - es.length - sueltos.length;
+        if (antes !== es.length) hayMas = false;   // todavía hay entregas traídas sin dibujar: «Ver más» las muestra sin pedir
+      }
       App.vaciar(mas);
-      if (!es.length) {
-        App.vaciar(lista).appendChild(filtro.q ? App.vacio('buscar', 'No encontré entregas con «' + filtro.q + '»', 'Probá con otra palabra.')
-          : filtro.estado || filtro.agente || filtro.origen ? App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro estado o quitá los filtros.')
-            : App.vacio('bandeja', 'Todavía no hay entregas', 'Lo que terminen los agentes (tareas, encargos, actas de reunión y charlas que dejan archivos) queda acá, revisado o no.'));
+      if (!es.length && !sueltos.length) {
+        App.vaciar(lista);
+        if (filtro.q) { sinNada(); return; }
+        mostrarVacio();
         return;
       }
-      pintarTarjetas(lista, es, cargar, { porDia: true });
-      if (hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () { limiteMas(); } }, 'Ver más'));
+      pintarTarjetas(lista, es, cargar, { porDia: true, conTipo: true, archivos: sueltos, filaArchivo: function (x) { return filaArchivo(x, repintar); } });
+      if (quedan || hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () {
+        visibles += 50;
+        if (quedan) mostrar(ultimaR, ultimoLim); else limiteMas();
+      } }, 'Ver más'));
+    }
+    function mostrarVacio() {
+      if (nFijadas && !filtro.q && !hayFiltro()) return;   // hay fijadas arriba: no hace falta decir que no hay nada
+      App.vaciar(lista).appendChild(hayFiltro() ? App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro o tocá «Quitar».')
+        : App.vacio('bandeja', 'Todavía no hay nada hecho', 'Lo que terminen los agentes (tareas, encargos, actas de reunión y charlas que dejan archivos) queda acá, revisado o no.'));
     }
     function limiteMas() { limite = Math.min(500, limite + 100); cargar(); }
     recargarArchivo = function () { pintarFiltros(); cargar(); };
     App.add(App.vaciar(der), cab, h('div.der-cuerpo', h('div.cuerpo-panel',
-      h('div.entregas-cab', h('div.entregas-buscar', App.icono('buscar'), buscar), filtrosCaja), lista, mas)));
+      h('div.entregas-cab', cajaBuscar, filtrosCaja), vivas, fijadas, lista, mas, bib)));
     pintarFiltros();
     cargar();
   }
 
-  /* el título del día para la lista por día: Hoy, Ayer, el día de la semana (esta semana) o la fecha */
+  /* ---------------- Hecho: los archivos que guardaron los agentes, mezclados con las entregas ----------------
+     Los archivos de archivos/entregables/<carpeta>/ de todos entran en la lista de Hecho por la fecha en que se tocaron.
+     Uno que ya está en una entrega no se repite, salvo que el agente lo haya vuelto a escribir después: así un
+     artefacto que un agente reescribe seguido (un tablero en HTML) sube solo arriba con «Actualizado hace…». Lo fijado
+     (en este dispositivo) va arriba de todo; si es una página, un gráfico o un diagrama, como tarjeta con su vista previa.
+     Si cambió desde la última vez que lo abriste, lleva el punto azul. */
+  var CLAVE_FIJOS = 'hecho-archivos-fijos', CLAVE_VISTOS = 'hecho-archivos-vistos';
+  function leerLS(k, def) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v || def; } catch (e) { return def; } }
+  function ponerLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sin lugar: se pierde */ } }
+  function relArch(x) { return ArchivosHecho.carpeta + x.agente + '/' + x.ruta; }
+  function nombreCarpeta(id) { return id === 'reuniones' ? 'Reuniones' : id === 'persona' ? 'Vos' : nombre(id); }
+  var ArchivosHecho = { carpeta: 'archivos/entregables/' };
+  var previas = {};   // vista previa ya dibujada de cada archivo fijado («rel|modificado»): al repintar no parpadea
+
+  function esFijo(x) { return leerLS(CLAVE_FIJOS, []).indexOf(relArch(x)) >= 0; }
+  function cambioDesdeVisto(x) { var v = leerLS(CLAVE_VISTOS, {})[relArch(x)]; return !!v && v < x.modificado; }
+  /* abre el archivo con el visor que le toque y lo anota como visto (desde ahí, si el agente lo reescribe, lleva el punto) */
+  function abrirArchivoHecho(x, despues) {
+    var v = leerLS(CLAVE_VISTOS, {}), cambio = cambioDesdeVisto(x);
+    v[relArch(x)] = x.modificado; ponerLS(CLAVE_VISTOS, v);
+    if (App.ChatRico) App.ChatRico.abrirArchivo(relArch(x));
+    else api().get('/api/biblioteca/entregable', { agente: x.agente, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo);
+    if (cambio && despues) despues();
+  }
+  function menuArchivo(x, despues) {
+    var fijo = esFijo(x), art = tipoArchivo(x.nombre) === 'Artefacto';
+    return [{ texto: fijo ? 'Dejar de fijar' : 'Fijar', icono: 'fijar', nota: fijo ? null : art ? 'Queda arriba con su vista previa' : 'Queda arriba de todo', accion: function () {
+      var k = relArch(x), f = leerLS(CLAVE_FIJOS, []).filter(function (y) { return y !== k; });
+      if (!fijo) {
+        f.unshift(k);
+        var v = leerLS(CLAVE_VISTOS, {}); if (!v[k]) { v[k] = x.modificado; ponerLS(CLAVE_VISTOS, v); }
+      }
+      ponerLS(CLAVE_FIJOS, f);
+      App.aviso(fijo ? 'Ya no está fijado.' : 'Fijado arriba de todo.');
+      if (despues) despues();
+    } }].concat(App.menuEntregable(x.agente, x) || []);
+  }
+  function subArchivo(x) {
+    return nombreCarpeta(x.agente) + ' · ' + (cambioDesdeVisto(x) ? 'cambió ' : 'actualizado ') + App.hace(x.modificado);
+  }
+  function filaArchivo(x, despues) {
+    var t = tipoArchivo(x.nombre), cambio = cambioDesdeVisto(x);
+    return App.fila({ marca: t === 'Artefacto' ? 'abrir' : t === 'Imagen' ? 'camara' : t === 'Planilla' ? 'planilla' : 'parte',
+      titulo: x.nombre, clase: cambio ? 'archivo-cambio' : '', title: x.agente + '/' + x.ruta, sub: subArchivo(x),
+      mas: menuArchivo(x, despues), sinPuntos: true, alTocar: function () { abrirArchivoHecho(x, despues); }, etiqueta: 'Abrir ' + x.nombre });
+  }
+  /* la tarjeta grande de un artefacto fijado: la página dibujada en chico (sin poder tocarla) y abajo quién y cuándo */
+  function tarjetaArchivo(x, despues) {
+    var k = relArch(x) + '|' + x.modificado, previa = previas[k];
+    if (!previa) {
+      previa = previas[k] = h('div.hecho-previa', App.cargando(''));
+      if (App.ChatRico && App.ChatRico.vistaPrevia) App.ChatRico.vistaPrevia(relArch(x)).then(function (el) { App.vaciar(previa).appendChild(el); },
+        function () { App.vaciar(previa).appendChild(h('div.hecho-previa-sin', 'Sin vista previa')); });
+    }
+    var cambio = cambioDesdeVisto(x), a = App.agente(x.agente);
+    var mas = App.botonMas(menuArchivo(x, despues));
+    var el = h('div.hecho-viva' + (cambio ? '.archivo-cambio' : ''), { role: 'button', tabindex: '0', 'aria-label': 'Abrir ' + x.nombre,
+      onclick: function (ev) { if (ev.target.closest('button')) return; abrirArchivoHecho(x, despues); } },
+      previa,
+      h('span.hecho-viva-hora', App.hace(x.modificado)),
+      h('div.hecho-viva-pie', a ? App.retratoImg(a, 'fila-marca', 64) : h('span.fila-marca.ico', App.icono('abrir')),
+        h('div.fila-txt', h('div.fila-tit', x.nombre), h('div.fila-sub', nombreCarpeta(x.agente) + (cambio ? ' · cambió desde que lo abriste' : ''))), mas));
+    App.mantener(el, menuArchivo(x, despues), { titulo: x.nombre });
+    return el;
+  }
+  /* de los archivos de las carpetas, los que van a la lista: los que no están en ninguna entrega de las traídas, o que se
+     escribieron más de 2 minutos después de esa entrega. Con filtros de quién, tipo y búsqueda (por nombre) */
+  function archivosParaLista(archivos, entregas) {
+    var enEntrega = {};
+    entregas.forEach(function (e) {
+      (e.archivos || []).forEach(function (r) { var t = new Date(e.creada).getTime(); if (!enEntrega[r] || enEntrega[r] < t) enEntrega[r] = t; });
+    });
+    var q = (filtro.q || '').toLowerCase();
+    return archivos.filter(function (x) {
+      var r = relArch(x), t = enEntrega[r];
+      if (t && new Date(x.modificado).getTime() <= t + 120000) return false;
+      if (filtro.agente === '__reunion' ? x.agente !== 'reuniones' : filtro.agente && x.agente !== filtro.agente) return false;
+      if (filtro.tipo && tipoArchivo(x.nombre) !== filtro.tipo) return false;
+      if (q && q.split(/\s+/).some(function (p) { return (x.nombre + ' ' + x.ruta).toLowerCase().indexOf(p) < 0; })) return false;
+      return true;
+    });
+  }
+
+  /* el título del día para la lista por día: Hoy, Ayer, el día de la semana (esta semana) o la fecha. Los formateadores se
+     arman una sola vez: toLocaleDateString arma uno nuevo en cada llamada, y con cientos de filas era lo que más tardaba */
+  var FMT_DIA = {};
+  function fmtDia(clave, op) { return FMT_DIA[clave] || (FMT_DIA[clave] = new Intl.DateTimeFormat('es', op)); }
+  function cero(x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); }
+  function esHoy(iso) { return cero(new Date(iso)) >= cero(new Date()); }
   function tituloDia(iso) {
     var d = new Date(iso), hoy = new Date();
-    var cero = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
     var dias = Math.round((cero(hoy) - cero(d)) / 86400000);
     if (dias <= 0) return 'Hoy';
     if (dias === 1) return 'Ayer';
-    var t = dias < 7 ? d.toLocaleDateString('es', { weekday: 'long' })
-      : d.toLocaleDateString('es', d.getFullYear() === hoy.getFullYear() ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
+    var t = dias < 7 ? fmtDia('semana', { weekday: 'long' }).format(d)
+      : d.getFullYear() === hoy.getFullYear() ? fmtDia('fecha', { day: 'numeric', month: 'long' }).format(d) : fmtDia('anio', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
   /* ---------------- filas (la lista, la Bandeja y «Hoy») ---------------- */
   /* las entregas como filas (App.fila) en una caja; las propuestas traen su acción para aprobarla desde acá.
-     `alCambiar`: qué repintar después de resolver una. `op.porDia`: en orden de fecha, una caja por día con su título
-     (Archivos › Entregas) en vez de lo urgente primero. (Se llama pintarTarjetas por la Bandeja, que la usa así.) */
+     `alCambiar`: qué repintar después de resolver una. `op.porDia`: en orden de fecha, en «De hoy» y «Antes» y con
+     los reportes automáticos de cada día juntos («Hecho»), en vez de lo urgente primero. (Se llama pintarTarjetas por la Bandeja, que la usa así.) */
   function pintarTarjetas(cont, es, alCambiar, op) {
     var porDia = !!(op && op.porDia);
     App.vaciar(cont).classList.add('entregas-filas');
@@ -275,20 +538,77 @@ App.Entregables = (function () {
       };
       var orden = es.map(function (e, i) { return [porDia ? 0 : peso(e), i, e]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
       App.vaciar(cont);
-      if (!porDia) { cont.appendChild(App.caja(orden.map(function (x) { return filaEntrega(x[2], porEntrega[x[2].id], alCambiar); }))); return; }
-      var dia = null, caja = null;
+      if (!porDia) { cont.appendChild(App.caja(orden.map(function (x) { return filaEntrega(x[2], porEntrega[x[2].id], alCambiar, op); }))); return; }
+      /* «De hoy» y «Antes»; los reportes automáticos de un mismo día, juntos en una fila que se abre. Los archivos
+         sueltos (Hecho) entran por la fecha en que se tocaron */
+      (op.archivos || []).forEach(function (x, i) { orden.push([0, es.length + i, { archivoSuelto: x, creada: x.modificado }]); });
+      orden.sort(function (a, b) { return new Date(b[2].creada) - new Date(a[2].creada); });
+      var grupos = {}, dia = function (e) { return new Date(e.creada).toDateString(); };
+      orden.forEach(function (x) { if (!x[2].archivoSuelto && esReporte(x[2])) (grupos[dia(x[2])] = grupos[dia(x[2])] || []).push(x[2]); });
+      /* la fila de los reportes va al final de su día: primero lo que hicieron de verdad */
+      var seccion = null, caja = null, diaVa = null, debe = null;
+      var soltar = function () { if (debe) filasReportes(debe, porEntrega, alCambiar, op).forEach(function (f) { caja.appendChild(f); }); debe = null; };
       orden.forEach(function (x) {
-        var t = tituloDia(x[2].creada);
-        if (t !== dia) { dia = t; caja = App.caja([]); cont.appendChild(App.seccion(t, caja)); }
-        caja.appendChild(filaEntrega(x[2], porEntrega[x[2].id], alCambiar));
+        var e = x[2], t = esHoy(e.creada) ? 'De hoy' : 'Antes';
+        if (dia(e) !== diaVa) { soltar(); diaVa = dia(e); }
+        if (t !== seccion) { seccion = t; caja = App.caja([]); cont.appendChild(App.seccion(t, caja)); }
+        if (e.archivoSuelto) { caja.appendChild(op.filaArchivo(e.archivoSuelto)); return; }
+        var g = esReporte(e) && grupos[dia(e)];
+        if (g && g.length > 1) { debe = g; return; }
+        caja.appendChild(filaEntrega(e, porEntrega[e.id], alCambiar, op));
       });
+      soltar();
     });
+  }
+
+  /* «Reportes de Clara» con cuántos son y cuáles («Lo de hoy (2) · Buen día»); al tocarla se abren debajo */
+  function filasReportes(g, porEntrega, alCambiar, op) {
+    var cuenta = {}, orden = [];
+    g.forEach(function (e) {
+      var t = App.Propuestas.tituloSecretaria(e).split(',')[0];
+      if (!cuenta[t]) { cuenta[t] = 0; orden.push(t); }
+      cuenta[t]++;
+    });
+    var sub = orden.map(function (t) { return cuenta[t] > 1 ? t + ' (' + cuenta[t] + ')' : t; }).join(' · ');
+    var hijas = g.map(function (e) { var f = filaEntrega(e, porEntrega[e.id], alCambiar, op); f.classList.add('reporte-hija'); f.hidden = true; return f; });
+    var nueva = g.some(function (e) { return e.estado === 'sin_revisar'; });
+    var fila = App.fila({ marca: h('span.reportes-n', String(g.length)), titulo: 'Reportes de ' + nombreDe(g[0]), sub: sub, flecha: true,
+      clase: 'reportes-fila' + (nueva ? '.nueva' : ''), etiqueta: 'Ver los ' + g.length + ' reportes de ' + nombreDe(g[0]),
+      alTocar: function () {
+        var abrir = hijas[0].hidden;
+        hijas.forEach(function (f) { f.hidden = !abrir; });
+        fila.classList.toggle('abierta', abrir);
+        fila.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      } });
+    fila.setAttribute('aria-expanded', 'false');
+    return [fila].concat(hijas);
+  }
+
+  /* si lo hecho vive afuera (un doc o una planilla en Drive, un mail en Gmail, un evento): «Abrir en …» va primero en su
+     menú. Sale del primer enlace de Google que aparece en lo que dejó, o de la conversación del mail que mandó. */
+  var AFUERA = [[/^https:\/\/(docs|drive|sheets)\.google\.com\//, 'Abrir en Drive', 'carpeta'], [/^https:\/\/mail\.google\.com\//, 'Abrir en Gmail', 'mail'],
+    [/^https:\/\/calendar\.google\.com\//, 'Abrir en Calendar', 'calendario']];
+  function afuera(e, ac) {
+    var txt = [ac && ac.resultado, e.resumen, e.texto].filter(Boolean).join(' ');
+    var urls = txt.match(/https:\/\/[a-z]+\.google\.com\/[^\s)\]>"'«»]+/g) || [];
+    for (var i = 0; i < urls.length; i++) {
+      for (var j = 0; j < AFUERA.length; j++) if (AFUERA[j][0].test(urls[i])) return { url: urls[i].replace(/[.,;:]+$/, ''), texto: AFUERA[j][1], icono: AFUERA[j][2] };
+    }
+    var hilo = ac && ac.mail && ac.estado === 'hecha' && (ac.mail.threadId || ac.mail.hilo);
+    if (hilo) return { url: 'https://mail.google.com/mail/u/0/#all/' + encodeURIComponent(hilo), texto: 'Abrir en Gmail', icono: 'mail' };
+    return null;
+  }
+
+  function notaFila(e) {
+    var q = nombreDe(e);
+    return tipoEntrega(e) + ' · ' + (e.origen === 'reunion' ? 'de una reunión' : q === 'Vos' ? 'lo subiste vos' : 'lo dejó ' + q);
   }
 
   /* una entrega en la lista: quién y hace cuánto; a la derecha UNA cosa: «Listo» (o aprobar la propuesta) si espera algo
      tuyo, el estado si está trabajando, falló o fue reemplazada, o la flecha. Lo demás («Pedir cambios», «Descartar»),
      en su «⋯» */
-  function filaEntrega(e, ac, alCambiar) {
+  function filaEntrega(e, ac, alCambiar, op) {
+    var conTipo = !!(op && op.conTipo);
     var pendiente = !!(ac && ac.estado === 'pendiente'), ejecutando = !!(ac && ac.estado === 'ejecutando');
     var despues = function (msg) { if (msg) App.aviso(msg); refrescarUltimas(); if (App.Actividad) App.Actividad.ya(); if (alCambiar) alCambiar(); };
     var ver = function () { if (abiertoPanel()) verEntrega(e.id); else abrir(e.id); };   // desde «Hoy», abre la de la Bandeja
@@ -321,8 +641,19 @@ App.Entregables = (function () {
       mas.unshift({ texto: 'Contestar', icono: 'charla', accion: function () { contestarAlAbrir = e.id; ver(); } });
       mas.splice(1, 0, { texto: 'Pedir cambios', icono: 'lapiz', nota: 'Una versión nueva', accion: function () { pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); }); } });
     }
-    return App.fila({ marca: marcaDe(e), titulo: tituloLista(e), sub: nombreDe(e) + ' · ' + App.hace(e.creada), principal: principal, estado: estado,
-      flecha: !principal && !estado, mas: mas.length ? mas : null, alTocar: ver, etiqueta: 'Abrir «' + tituloLista(e) + '»',
+    /* en «Hecho»: lo que se puede hacer con lo hecho (en el celular, mantener apretada la fila) */
+    if (conTipo && e.agente && App.agente(e.agente) && App.Agente && App.Agente.preguntar && !pendiente) {
+      mas.push({ texto: 'Preguntar sobre esto', icono: 'charla', nota: 'A ' + nombre(e.agente), accion: function () { App.Agente.preguntar(e.agente, 'Sobre «' + tituloLista(e) + '»: '); } });
+    }
+    if (conTipo) {
+      mas.push({ texto: e.fijada ? 'Dejar de fijar' : 'Fijar', icono: 'fijar', nota: e.fijada ? null : 'Queda arriba de todo', accion: function () {
+        api().post('/api/entregas/' + e.id + '/fijar', { fijada: !e.fijada }).then(function () { despues(e.fijada ? 'Ya no está fijada.' : 'Fijada arriba de todo.'); }).catch(App.fallo);
+      } });
+    }
+    var fuera = afuera(e, ac);
+    if (fuera) mas.unshift({ texto: fuera.texto, icono: fuera.icono, accion: function () { window.open(fuera.url, '_blank', 'noopener'); } });
+    return App.fila({ marca: marcaDe(e), titulo: tituloLista(e), sub: (conTipo && tipoVisible(e) ? tipoVisible(e) + ' · ' : '') + nombreDe(e) + ' · ' + App.hace(e.creada), principal: principal, estado: estado,
+      flecha: !principal && !estado, mas: mas.length ? mas : null, notaMas: notaFila(e), sinPuntos: conTipo, alTocar: ver, etiqueta: 'Abrir «' + tituloLista(e) + '»',
       clase: 'entrega-fila-ui' + (e.estado === 'sin_revisar' ? '.nueva' : '') });
   }
 
@@ -415,7 +746,7 @@ App.Entregables = (function () {
     if (!abiertoPanel() || abierta !== e.id) return;
     var cuerpo = h('div.cuerpo-panel.entrega'), pie = h('div.der-pie');
     var bloqueAviso = h('div'), bloqueEspera = h('div'), bloqueAccion = h('div');
-    var volver = donde === 'archivos' ? { texto: 'Entregas', titulo: 'Volver a todas las entregas', accion: function () { App.Nav.ir('#/archivos/entregables'); } }
+    var volver = donde === 'archivos' ? { texto: 'Hecho', titulo: 'Volver a todo lo hecho', accion: function () { App.Nav.ir('#/hecho'); } }
       : { texto: 'Para revisar', titulo: 'Volver a la lista', accion: function () { App.Nav.ir('#/bandeja/revisar'); } };
     var ag = e.agente && App.agente(e.agente);
     /* flujo, acción y charla de origen llegan aparte: el «⋯» se arma al tocarlo, con lo que haya */

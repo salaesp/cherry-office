@@ -1,89 +1,86 @@
-/* Tu agenda (agenda.js), en la Bandeja: la tira de 7 días, «Para este día» y «A su hora». En la compu ancha va a la
-   derecha de lo que te espera (parte.css arma las dos columnas). */
+/* Tu agenda (agenda.js), en Pendiente: listas por bloque («De antes», «La oficina hoy», «Mañana»; en «Todo», día por
+   día). En la compu ancha va a la derecha de lo que te espera (parte.css arma las dos columnas). */
 .ag .seccion-tit { margin-bottom: 8px; }
-.ag-dias { display: flex; gap: 4px; margin-bottom: 12px; }
-.ag-dia { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; padding: 5px 0 6px; border-radius: var(--r-control);
-  cursor: pointer; color: var(--suave); font: inherit; font-size: var(--letra-rotulo); }
-.ag-dia b { font-size: var(--letra-lectura); color: var(--texto); font-weight: 600; line-height: 1.15; }
-.ag-dia:hover { background: var(--hover-fila); }
-.ag-dia.sel { background: var(--relleno); color: var(--texto); }
-.ag-pts { display: flex; gap: 3px; height: 5px; }
-.ag-pts i { width: 5px; height: 5px; border-radius: 50%; }
-.ag-pts i.ev { background: var(--ok); }
-.ag-pts i.para { background: var(--aviso); }
-.ag-rot { margin: 4px 4px 6px; font-size: var(--letra-rotulo); color: var(--tenue); }
-.ag-caja { margin-bottom: 12px; }
-.ag-fila .proy-check { margin: 0 2px 0 0; }
-/* una tarea de Google Tasks: su círculo en azul; mientras la secretaría la completa allá, marcada y tachada */
-.proy-check.info { border-color: var(--info); }
-.proy-check.ag-cerrando { cursor: default; opacity: .7; }
-.ag-cerrada .fila-tit, .ag-tira.cerrada .ag-tira-tit { color: var(--tenue); text-decoration: line-through; }
-/* «Sin fecha»: tus tareas sin día, plegadas en un renglón */
-.ag-sueltas .fila-flecha svg { transition: transform var(--t-rapida); }
-.ag-sueltas.abierta .fila-flecha svg { transform: rotate(90deg); }
-
-/* «A su hora» (la versión corta) y los bloques de la línea: la marca dice de dónde sale cada cosa; las tareas de la
-   oficina, más apagadas */
-.ag-rutina .fila-tit { color: var(--suave); }
+.ag-rot { margin: 16px 4px 4px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--suave); }
 .ag-nada { padding: 12px 4px; color: var(--tenue); font-size: var(--letra-bajada); }
-.ag-pie { margin: 4px 4px 0; text-align: center; }
+.ag-pie { margin: 12px 4px 0; text-align: center; }
 
-/* el día a escala (la versión entera, en la Bandeja): cada hora mide lo mismo; agenda.js pone top y alto de cada cosa */
-.ag-grilla { position: relative; margin: 16px 0 14px; --ag-m: 50px; }
-.ag-grilla.h12 { --ag-m: 64px; }
-.ag-hl { position: absolute; left: var(--ag-m); right: 0; height: 0; border-top: 1px solid var(--linea); }
-.ag-hl span { position: absolute; right: 100%; top: -9px; margin-right: 10px; line-height: 16px; white-space: nowrap; font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
-.ag-hl.pasada span { opacity: .55; }
-.ag-zona { position: absolute; left: var(--ag-m); right: 1px; top: 0; bottom: 0; pointer-events: none; }
-.ag-zona > * { pointer-events: auto; }
-/* un evento de tu calendario: un bloque verde suave del alto de lo que dura */
-.ag-ev { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: var(--r-control); overflow: hidden;
-  background: color-mix(in srgb, var(--ok-suave) 80%, var(--panel)); font-size: var(--letra-cuerpo); line-height: 1.25; }
-.ag-ev-tit { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-ev-sub { color: var(--ok); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-ev.angosto .ag-ev-tit { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.ag-ev.corto { flex-direction: row; align-items: center; gap: 8px; padding-top: 0; padding-bottom: 0; }
-.ag-ev.corto .ag-ev-tit { flex: 0 1 auto; min-width: 0; white-space: nowrap; display: block; }
-.ag-ev.corto .ag-ev-sub { flex: none; }
-.ag-ev.corto.angosto .ag-ev-sub, .ag-ev.justo .ag-ev-sub { display: none; }
-.ag-ev.pasado { opacity: .55; }
-/* lo que no dura (tus tareas, un asunto, una tarea de la oficina): una tira a su hora */
-.ag-tira { position: absolute; box-sizing: border-box; z-index: 2; display: flex; align-items: center; gap: 7px; padding: 0 9px 0 6px; border-radius: var(--r-control);
-  background: var(--panel); box-shadow: 0 0 0 1px var(--linea-fuerte); font-size: var(--letra-bajada); white-space: nowrap; }
-.ag-tira.tocable { cursor: pointer; transition: box-shadow var(--t-rapida); }
-.ag-tira.tocable:hover, .ag-tira.tocable:focus-visible { box-shadow: 0 0 0 1px var(--tenue); outline: none; }
-.ag-tira-tit { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ag-tira.rutina .ag-tira-tit { color: var(--suave); }
-.ag-tira-hora { flex: none; color: var(--tenue); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ag-tira-ico { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
-.ag-tira-ico.info { color: var(--info); }
-.ag-tira-ico svg { width: 16px; height: 16px; }
-.ag-tira-cara { flex: none; width: 20px; height: 20px; border-radius: 5px; }
-.ag-tira .proy-check { width: 18px; min-width: 18px; height: 18px; margin: 0; }
-.ag-tira .proy-check svg { width: 12px; height: 12px; }
-.ag-tira .insignia { flex: none; }
-.ag-tira.angosto .ag-tira-hora, .ag-tira.angosto .insignia { display: none; }
-.ag-ahora { position: absolute; left: calc(var(--ag-m) - 8px); right: 0; height: 0; border-top: 2px solid var(--peligro); z-index: 3; pointer-events: none; }
-.ag-ahora::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
-.ag-ahora span { position: absolute; right: 0; top: -18px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 0 0 4px; border-radius: 3px; }
-/* una hora vacía suelta: se toca para crear una tarea a esa hora */
-.ag-hueco { position: absolute; left: var(--ag-m); right: 0; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; border: 0; background: none;
-  border-radius: var(--r-control); color: var(--tenue); cursor: pointer; transition: background var(--t-rapida), color var(--t-rapida); }
-.ag-hueco svg { width: 14px; height: 14px; opacity: .7; }
-.ag-hueco:hover, .ag-hueco:focus-visible { background: var(--hover-fila); color: var(--texto); }
-/* los tramos largos sin nada, achicados a una franja: «11:00 a 13:00 · libre  +» */
-.ag-franja { position: absolute; left: var(--ag-m); right: 0; display: flex; align-items: center; }
-.ag-libre { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; border: 1.5px dashed var(--linea-fuerte); background: none;
-  border-radius: var(--r-control); padding: 4px 8px 4px 12px; color: var(--suave); font: inherit; font-size: var(--letra-bajada); text-align: left; font-variant-numeric: tabular-nums; }
-button.ag-libre { cursor: pointer; transition: background var(--t-rapida), border-color var(--t-rapida), color var(--t-rapida); }
-button.ag-libre:hover, button.ag-libre:focus-visible { background: var(--hover-fila); border-color: var(--tenue); color: var(--texto); }
-.ag-libre-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-libre-mas { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 4px; border-radius: var(--r-chico); color: var(--texto); font-weight: 500; }
-.ag-libre-mas svg { width: 14px; height: 14px; }
-.ag-libre-mas-txt { display: none; }
-button.ag-libre:hover .ag-libre-mas-txt, button.ag-libre:focus-visible .ag-libre-mas-txt { display: inline; }
-.ag-libre.pasado { border-color: transparent; background: var(--panel-2); color: var(--tenue); min-height: 24px; padding: 2px 12px; }
+/* un renglón: la hora, la marca (el círculo, la raya verde de un evento o la cara), el título y a la derecha una sola
+   cosa; la bajada solo donde hace falta (lo atrasado, un evento) */
+.ag-lista { display: flex; flex-direction: column; --ag-h: 44px; }
+.ag-lista.h12 { --ag-h: 64px; }
+.ag-r { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 4px; box-sizing: border-box; border-bottom: 1px solid var(--separador); min-width: 0; }
+.ag-lista > .ag-r:last-child { border-bottom: 0; }
+/* sin esquinas redondeadas: con ellas, la raya de abajo se curva en las puntas */
+.ag-r.tocable { cursor: pointer; transition: background var(--t-rapida); }
+.ag-r.tocable:hover, .ag-r.tocable:focus-visible { background: var(--hover-fila); outline: none; }
+.ag-r-hora { width: var(--ag-h); flex: none; font-size: 13px; color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ag-r-marca { flex: none; width: 22px; display: inline-flex; align-items: center; justify-content: center; }
+.ag-r-marca .proy-check { margin: 0; }
+.ag-r-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+/* el título baja a un segundo renglón; recién ahí se corta (el completo, al tocarlo o en su «title») */
+.ag-r-tit { font-size: var(--letra-cuerpo); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ag-r-sub { font-size: var(--letra-bajada); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-r > .insignia { flex: none; }
+.ag-r-ico { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
+.ag-r-ico.info { color: var(--info); }
+.ag-r-ico svg { width: 18px; height: 18px; }
+.ag-r-cara { width: 22px; height: 22px; border-radius: 6px; }
+.ag-r-cuando { flex: none; font-size: 13px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+/* de dónde sale: Google Tasks en azul, un hito en ámbar, un asunto de la secretaría en gris; un evento, raya verde */
+.proy-check.info { border-color: var(--info); }
+.proy-check.aviso { border-color: var(--aviso); }
+.ag-raya { display: block; width: 4px; height: 30px; border-radius: 2px; background: var(--ok); }
+.ag-r.evento .ag-r-sub { color: var(--ok); }
+.ag-r.hecha .ag-r-tit { color: var(--tenue); text-decoration: line-through; }
+.proy-check.ag-cerrando { cursor: default; opacity: .7; }
+
+
+/* lo que se pliega: «N atrasadas» (en el resumen del dock) */
+.ag-flecha { flex: none; display: inline-flex; color: var(--tenue); }
+.ag-flecha svg { width: 14px; height: 14px; transition: transform var(--t-rapida); }
+.abierto > .ag-flecha svg, .ag-atr.abierto .ag-atr-cab .ag-flecha svg { transform: rotate(90deg); }
+.ag-atr { margin-bottom: 10px; border-radius: var(--r-caja); overflow: hidden; background: var(--panel); box-shadow: var(--anillo); }
+.ag-atr-cab { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 14px; border: 0; background: var(--aviso-suave);
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ag-atr-pt { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); }
+.ag-atr-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ag-atr-txt b { color: var(--aviso); font-weight: 600; }
+.ag-atr-txt span { font-size: var(--letra-bajada); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-atr-cab .ag-flecha { color: var(--aviso); }
+.ag-atr-lista { padding: 2px 10px; }
+.ag-atr-lista > .ag-r:last-child { border-bottom: 0; }
+
 @media (max-width: 720px) {
-  .ag-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
-  .ag-libre.pasado { min-height: 28px; font-size: var(--letra-bajada); }
+  .ag-r { min-height: 52px; }
+  .ag-r-tit { font-size: calc(var(--letra-cuerpo) + 2px); }
 }
+
+/* «Sigue» (Hoy B): lo próximo en un bloque chico arriba, con un ✓ redondo a la derecha si se puede cerrar */
+.ag-sigue { margin-bottom: 6px; padding: 10px 12px 6px; border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); }
+.ag-sigue-cab { font-size: var(--letra-rotulo); font-weight: 600; color: var(--info); padding: 0 2px; }
+.ag-sigue .ag-r { border-bottom: 0; padding: 4px 2px; min-height: 52px; }
+.ag-sigue .ag-r-tit { font-weight: 600; white-space: normal; }
+.ag-sigue .ag-r > .ag-r-marca:last-child { width: auto; }
+.ag-sigue .proy-check.ag-ok { width: 40px; height: 40px; border-width: 1.5px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
+.ag-sigue .proy-check.ag-ok svg { width: 18px; height: 18px; }
+.ag-sigue .proy-check.ag-ok svg + svg { display: none; }
+@media (hover: hover) { .ag-sigue .proy-check.ag-ok:not(.hecho):hover { color: var(--texto); background: var(--hover-fila); } }
+/* al tocarlo se pone verde como los de la lista (en el teléfono el :hover quedaba pegado y lo tapaba) */
+.ag-sigue .proy-check.ag-ok.hecho { background: var(--ok); border-color: var(--ok); color: #fff; }
+.ag-atr { margin-top: 2px; }
+
+
+/* en Pendiente: cada día de «Lo que viene» con su nombre, y «Y N más» */
+.ag-dia-tit { margin: 10px 4px 0; font-size: var(--letra-bajada); font-weight: 600; color: var(--tenue); }
+.ag-mas { margin: 6px 4px 0; }
+.ag-pendiente > .ag-rot:first-child, .ag-pendiente > .ag-sigue:first-child { margin-top: 4px; }
+
+/* la hora a la derecha (lienzo, «C2»): cuándo empieza y, debajo en gris, cuándo termina; lo que no tiene hora, arriba en
+   «Todo el día», con su círculo en la misma columna que los de abajo (el recuadro sale un poco hacia afuera) */
+.ag-r-horas { flex: none; align-self: center; display: flex; flex-direction: column; align-items: flex-end; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.ag-r-horas b { font-weight: 500; color: var(--texto); }
+.ag-r-horas i { font-style: normal; color: var(--tenue); }
+.ag-todo-dia { margin: 4px -8px 8px; padding: 2px 8px; border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); }
+.ag-todo-dia-tit { padding: 8px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--tenue); }
+.ag-todo-dia .ag-r { border-bottom: 0; }

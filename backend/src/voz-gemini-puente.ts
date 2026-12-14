@@ -24,7 +24,7 @@ import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { uuidValido } from './validar.js'
-import { eleccionVivo } from './voz.js'
+import { eleccionVivo, saludoLlamada } from './voz.js'
 import { instruccionesGemini, MARCA_OFICINA, setupVivoGemini, wsGemini, type OpVivoGemini } from './voz-gemini-vivo.js'
 import type { LlamadasVoz, MensajeLlamada } from './voz-llamada.js'
 import type { ConexionWS } from './ws-mini.js'
@@ -124,6 +124,8 @@ export type OpcionesPuente = {
   agente: string
   op: OpVivoGemini
   instrucciones: string
+  /** Lo que dice apenas atiende (un hola con el nombre de quien llama), para que se note que conectó. */
+  saludo?: string
   sesion?: string
   /** La base de los WebSocket de Gemini (los tests ponen uno propio). */
   ws?: string
@@ -189,6 +191,8 @@ export class PuenteGemini {
       this.anotar(`Gemini atendió en ${Date.now() - t0} ms${this.guardadoBytes ? `; le paso ${Math.round(this.guardadoBytes / 32)} ms que se dijeron mientras` : ''}`)
       if (this.cerrado) return
       this.evento({ tipo: this.o.pronto ? 'atendio' : 'listo' })
+      // primero el saludo; si la persona ya habló mientras atendía, lo que se guardó lo interrumpe como cualquier charla
+      if (this.o.saludo) this.enviar({ clientContent: { turns: [{ role: 'user', parts: [{ text: this.o.saludo }] }], turnComplete: true } })
       this.soltarGuardado()
       this.ponerEstado()
     }, (e) => this.fallar(e instanceof Error ? e.message : String(e)))
@@ -469,7 +473,7 @@ registrarModulo('voz-gemini-puente', 84, (s) => {
     const op = e.op
     const ws = typeof s.env.HQ_GEMINI_WS === 'string' && /^wss?:\/\//.test(s.env.HQ_GEMINI_WS) ? s.env.HQ_GEMINI_WS : undefined
     return (c) => {
-      const p = new PuenteGemini(s, c, { agente: sec.id, op, instrucciones: instruccionesGemini(sec.nombre, sec.duenio, estilo), ...(sesion ? { sesion } : {}), ...(ws ? { ws } : {}), ...(q.audio === 'adpcm' ? { adpcm: true } : {}), ...(q.pronto === '1' ? { pronto: true } : {}) })
+      const p = new PuenteGemini(s, c, { agente: sec.id, op, instrucciones: instruccionesGemini(sec.nombre, sec.duenio, estilo), saludo: saludoLlamada(sec.duenio), ...(sesion ? { sesion } : {}), ...(ws ? { ws } : {}), ...(q.audio === 'adpcm' ? { adpcm: true } : {}), ...(q.pronto === '1' ? { pronto: true } : {}) })
       abiertos.add(p)
       p.arrancar()
       const cerrar = c.alCerrar

@@ -176,6 +176,10 @@ export const Dependencias = {
   herramientasMCP: () => Dependencias.nombresMCP.map((n) => 'mcp__hq__' + n),
 }
 
+/** Va junto a «usá proponer_accion» en las instrucciones: las de actuar nunca se llaman directo, ni con un pedido explícito
+ *  (un encargo que dice «ya lo pidió, no hace falta reconfirmar» igual pasa por la propuesta). */
+export const reglaActuar = 'Esas herramientas no las llamás directo nunca, aunque el pedido sea explícito o diga que no hace falta reconfirmar: lo que pidan escribir lo proponés con proponer_accion (una propuesta por cosa). No digas que no tenés acceso o que no podés escribir: proponelo. Si una acción depende de algo que todavía no existe (por ejemplo, un gasto compartido con un amigo que hay que crear primero), proponé la primera y contá qué queda para después.'
+
 export const Acciones = {
   herramientaPropuesta: 'mcp__hq__proponer_accion',
   /** Herramientas de actuar que el agente tiene asignadas (nombres completos). */
@@ -391,8 +395,9 @@ export const Instrucciones = {
   /** `enApp`: la respuesta la lee una persona en la app (chat, tareas, reuniones), no un colega: se le cuenta qué puede mostrar. */
   vistaEnApp: '## Cómo se ve lo que respondés\n'
     + 'Tu respuesta se muestra en la app de la oficina, que dibuja más que texto. Si te piden ver algo (una página, un diseño, una imagen, un gráfico), mostralo acá en vez de pasar un enlace o levantar un servidor local:\n'
-    + '- Imágenes: `![descripción](ruta)` con la ruta de un archivo dentro de la carpeta de la oficina (relativa o absoluta) o una URL https.\n'
-    + '- Páginas, gráficos y diagramas: un bloque de código ```html, ```svg o ```mermaid se ve como vista previa que se abre con un clic. El HTML tiene que ser autocontenido: estilos y scripts en línea, imágenes en línea (data:) o por https; no carga archivos locales ni llega a localhost.\n'
+    + '- Imágenes: `![descripción](ruta)` con la ruta de un archivo dentro de la carpeta de la oficina (relativa o absoluta) o una URL https. Varias seguidas, una por renglón, se ven juntas en una tira con la descripción como leyenda.\n'
+    + '- Para que la persona elija entre pocas opciones (turnos, modelos, sí o no), un bloque ```opciones con una opción por renglón (hasta 8, cortas) se ve como botones; tocar uno te llega como su respuesta, con ese mismo texto.\n'
+    + '- Páginas, gráficos y diagramas: un bloque de código ```html, ```svg o ```mermaid se ve como vista previa que se abre con un clic. El HTML tiene que ser autocontenido: estilos y scripts en línea, imágenes en línea (data:) o por https; no carga archivos locales ni llega a localhost. Una página puede mandarte una respuesta de la persona (un formulario, una elección) con `parent.postMessage({ oficina: \'responder\', texto: \'…\' }, \'*\')`: te llega como mensaje suyo y la página se cierra; manda una sola vez, cuando la persona aprieta un botón.\n'
     + '- Los archivos que escribís dentro de la carpeta de la oficina aparecen como tarjetas al pie de tu respuesta; las imágenes y los .html, .svg y .mmd se abren ahí mismo.',
   /** `formatoHora`: cómo ve las horas la persona (Ajustes › Fecha y hora); con `enApp`, se le pide escribirlas igual. */
   para(o: Oficina, a: AgenteDef, { conMCP = false, todos = false, enApp = conMCP, formatoHora, titulos = {} }: { conMCP?: boolean; todos?: boolean; enApp?: boolean; formatoHora?: FormatoHora; titulos?: Record<string, string> } = {}): string | undefined {
@@ -420,7 +425,7 @@ export const Instrucciones = {
     if (todos) {
       const nombres = conectores.map((x) => titulos[x.servidor] ? `${titulos[x.servidor]} (${x.servidor})` : x.servidor)
       if (nombres.length > 0) c.push('Tenés todos los conectores de la cuenta: ' + nombres.join(', ') + '. Leer y buscar, libre.')
-      if (conectores.some((x) => x.actuar.length > 0)) c.push(`Para actuar con ellos (mandar, crear, publicar, borrar) usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo).`)
+      if (conectores.some((x) => x.actuar.length > 0)) c.push(`Para actuar con ellos (mandar, crear, publicar, borrar) usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo). ` + reglaActuar)
     }
     // un MCP agregado se nombra como lo llamó la persona, con el servidor para reconocer sus herramientas
     const cual = (x: { servidor: string }, h: string[]) => titulos[x.servidor] ? `${titulos[x.servidor]} (servidor ${x.servidor}: ${h.map(cortoHerramienta).join(', ')})` : `${x.servidor} (${h.map(cortoHerramienta).join(', ')})`
@@ -429,7 +434,7 @@ export const Instrucciones = {
     const actuan = todos ? [] : conectores.filter((x) => x.actuar.length > 0)
     if (actuan.length > 0) {
       c.push('Para actuar con ' + actuan.map((x) => cual(x, x.actuar)).join('; ')
-        + ` usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo).`)
+        + ` usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo). ` + reglaActuar)
     }
     if (c.length > 0) secciones.push('## Conectores\n' + c.join('\n'))
 

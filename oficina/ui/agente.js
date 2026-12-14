@@ -267,9 +267,9 @@
     seguirVivo(id);
     var aca = function () { return sesiones[id] === m.sesion; };   // ¿sigue abierta la charla que mandó esto?
     var antes = aca() ? (chats[id] || []).length : 0;
-    if (aca()) { delete siguientes[id]; (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres }); }
+    if (aca()) { delete siguientes[id]; (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres, fotos: App.Adjuntos.fotosLeidas(m.archivos) }); }
     // la charla entra a la lista ya, no cuando responda: si te vas a otra antes, sigue ahí
-    if (App.Nav && App.Nav.anotarCharla) { App.Nav.anotarCharla(id, m.sesion, m.t); if (actual === id) repintarLado('charlas'); }
+    if (App.Nav && App.Nav.anotarCharla) { App.Nav.anotarCharla(id, m.sesion, m.t, temaTitulo[m.sesion]); if (actual === id) repintarLado('charlas'); }
     repintar(id);
     if (App.Actividad) setTimeout(App.Actividad.ya, 300);
     var cuerpo = Object.assign({ agent: id, message: m.t, session: m.sesion }, m.eleccion);
@@ -500,12 +500,12 @@
   function abrirEsperan(id) {
     if (listaEsp) listaEsp.cerrar();
     if (!botonEsp || botonEsp.id !== id) return;
-    var cuerpo = h('div.esperan-cuerpo'), tit = h('b');
-    var e = { id: id, cuerpo: cuerpo, tit: tit };
+    var cuerpo = h('div.esperan-cuerpo'), tit = h('b'), pieEsp = h('div.esperan-pie', { hidden: true });
+    var e = { id: id, cuerpo: cuerpo, tit: tit, pie: pieEsp };
     if (esCompu()) {
       var pie = botonEsp.el.closest('.pie-chat') || botonEsp.el.parentNode;
       var pop = h('div.esperan-pop', { role: 'dialog' }, h('div.esperan-cab', tit,
-        h('button.btn.fantasma.icono', { title: 'Cerrar', onclick: function () { e.cerrar(); } }, App.icono('cerrar'))), cuerpo);
+        h('button.btn.fantasma.icono', { title: 'Cerrar', onclick: function () { e.cerrar(); } }, App.icono('cerrar'))), cuerpo, pieEsp);
       var fuera = function (ev) { if (!pop.contains(ev.target) && !botonEsp.el.contains(ev.target)) e.cerrar(); };
       /* Escape cierra solo la lista, no la charla */
       var tecla = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); e.cerrar(); } };
@@ -520,6 +520,7 @@
     } else {
       var hj = App.hoja({ titulo: '', ancho: 420, sinPie: true, alCerrar: function () { if (listaEsp === e) { listaEsp = null; actualizarAvisos(id); } } });
       hj.cuerpo.appendChild(cuerpo);
+      hj.cuerpo.appendChild(pieEsp);
       e.tit = { set textContent(t) { hj.titulo(t); } };
       e.cerrar = function () { if (listaEsp === e) { listaEsp = null; hj.cerrar(); actualizarAvisos(id); } };
     }
@@ -534,6 +535,7 @@
     var n = cuantasEsperan(id);
     e.tit.textContent = txtEspera(n);
     var cuerpo = App.vaciar(e.cuerpo);
+    llenarPieEsperan(e);
     permisosDe(id).forEach(function (p) { cuerpo.appendChild(App.Permisos.tarjeta(p)); });
     quePendientes(id).forEach(function (x) {
       var clave = claveDe(x);
@@ -548,6 +550,63 @@
       cuerpo.appendChild(el);
       cuerpo.appendChild(h('button.tj-ir', { type: 'button', onclick: function () { e.cerrar(); irA(id, clave); } }, 'Ver en la charla'));
     });
+  }
+
+  /* ---- «Aprobar todo»: con 2 o más cosas que se aprueban de un toque, una franja abajo de la lista. Pide confirmar ahí mismo
+     con lo que va a pasar; los mails quedan como borrador y los permisos son «Permitir una vez». Las preguntas y lo que
+     necesita algo tuyo quedan en la lista (App.Tarjetas.pasosAprobar dice qué entra) ---- */
+  function pasosEsperan(id) {
+    var op = opTarjeta(id), pasos = [];
+    permisosDe(id).forEach(function (p) {
+      var a = App.agente(p.agente);
+      pasos.push({ n: 1, texto: 'Se le permite a ' + (a ? a.nombre : 'el agente') + ', por esta vez' + (p.descripcion ? ': ' + p.descripcion : ''),
+        hacer: function () { return App.Permisos.responder(p, 'una_vez'); } });
+    });
+    quePendientes(id).forEach(function (x) { pasos = pasos.concat(App.Tarjetas.pasosAprobar ? App.Tarjetas.pasosAprobar(x, op) : []); });
+    return pasos;
+  }
+  function sumaPasos(pasos) { return pasos.reduce(function (s, p) { return s + p.n; }, 0); }
+  function llenarPieEsperan(e) {
+    var pie = App.vaciar(e.pie), id = e.id;
+    if (e.aprobando) {
+      pie.hidden = false; pie.classList.add('conf');
+      App.add(pie, h('div.esperan-que', h('b', 'Aprobando…'), ' ' + e.hechos + ' de ' + e.pasos.length));
+      return;
+    }
+    var pasos = e.confirmando ? e.pasos : pasosEsperan(id), n = sumaPasos(pasos);
+    pie.hidden = n < 2;
+    pie.classList.toggle('conf', !!e.confirmando);
+    if (n < 2) { e.confirmando = false; return; }
+    if (!e.confirmando) {
+      var quedan = Math.max(0, cuantasEsperan(id) - n), hayMail = pasos.some(function (p) { return /^Se guarda como borrador/.test(p.texto); });
+      App.add(pie, h('div.esperan-que', quedan ? (quedan === 1 ? 'Queda 1 que necesita algo tuyo.' : 'Quedan ' + quedan + ' que necesitan algo tuyo.')
+          : hayMail ? 'Los mails quedan como borrador.' : 'Todo lo de arriba.'),
+        h('button.btn.primario', { type: 'button', onclick: function () {
+          e.confirmando = true; e.pasos = pasos; llenarPieEsperan(e);
+          var b = e.pie.querySelector('.esperan-conf-bs .primario'); if (b) b.focus();
+        } }, App.icono('ok'), 'Aprobar las ' + n));
+      return;
+    }
+    var si = h('button.btn.primario', { type: 'button', onclick: function () { aprobarTodo(e); } }, 'Sí, aprobar las ' + n);
+    App.add(pie, h('div.esperan-que', h('b', '¿Aprobar las ' + n + '?'), ' Se hacen ya:', h('ul', pasos.map(function (p) { return h('li', p.texto); }))),
+      h('div.esperan-conf-bs',
+        h('button.btn', { type: 'button', onclick: function () { e.confirmando = false; e.pasos = null; llenarPieEsperan(e); } }, 'Cancelar'), si));
+    si.focus();
+  }
+  /* de a uno, en orden: si una falla, su aviso sale y se sigue con las demás */
+  function aprobarTodo(e) {
+    var pasos = e.pasos || [], mal = 0;
+    e.aprobando = true; e.confirmando = false; e.hechos = 0;
+    llenarPieEsperan(e);
+    pasos.reduce(function (cadena, p) {
+      return cadena.then(function () { return Promise.resolve().then(p.hacer).catch(function () { mal++; }); })
+        .then(function () { e.hechos++; if (e.aprobando && listaEsp === e) llenarPieEsperan(e); });
+    }, Promise.resolve()).then(function () {
+      e.aprobando = false; e.pasos = null;
+      if (mal) App.aviso(mal === 1 ? 'Una no se pudo aprobar: quedó en la lista.' : mal + ' no se pudieron aprobar: quedaron en la lista.', true);
+      else App.aviso('Listo: se aprobó todo.');
+      return cargarTarjetas(e.id).then(function () { repintar(e.id); });
+    }).catch(function () {}).then(function () { if (listaEsp === e) llenarEsperan(e.id); });
   }
 
   /* ---- «Ver detalle» de la propuesta: al costado como un archivo (en el celular, una hoja), solo si se pide. Se
@@ -879,31 +938,151 @@
     pintarSoloLado();
   }
   /* chip de contexto de la charla (contexto.js): el desglose se pide con lo elegido en la charla (modelo, esfuerzo…) */
-  /* Volviste a una charla vieja (bocetos/nueva-charla.html, D): al final, «La última charla con Lucía es de ayer a las
-     18:40. ¿Seguimos acá o empezamos otra?». Solo con la charla quieta (sin respuesta en curso ni cola) y hasta que
-     mandás algo o tocás «Seguir acá». */
-  var VIEJA = 4 * 3600;
-  var avisoVisto = {};   // sesión -> true
-  function cuandoFue(ts) {
-    var d = new Date(ts * 1000), hoy = new Date(), ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
-    var hora = App.hora(d);
-    if (d.toDateString() === hoy.toDateString()) return 'de hoy a las ' + hora;
-    if (d.toDateString() === ayer.toDateString()) return 'de ayer a las ' + hora;
-    var opc = { day: 'numeric', month: 'short' };
-    if (d.getFullYear() !== hoy.getFullYear()) opc.year = 'numeric';
-    return 'del ' + d.toLocaleDateString('es-AR', opc).replace('.', '');
+  /* Después de una pausa, ¿lo nuevo es otro tema? (tema-charla.ts). En «Hablar» el tema nuevo arranca solo; en las demás
+     charlas se propone: el mensaje espera, sin enviarse, con «Parece otro tema: X. ¿Empezamos una charla nueva?», y sale
+     a la charla que elijas. `temaPend[agente]`: {de, nueva, msgs, pregunta, titulo, hablar}: lo que espera saber su tema
+     (de: la charla donde se escribió). Queda aunque te vayas: al volver a esa charla sigue esperando. */
+  var VIEJA = 4 * 3600, temaPend = {};
+  function pendAca(id) { var p = temaPend[id]; return p && p.de === sesiones[id] ? p : null; }
+  /* ---------- «Hablar»: una sola charla seguida con la oficina (lienzo, «Hablar, rehecho») ----------
+     Es la charla de la secretaría vista desde el botón Hablar de la barra. Arriba de la charla abierta van las anteriores, una
+     tras otra, cada una con su separador (cuándo y de qué); al mandar algo después de una pausa, si es otro tema, arranca uno
+     nuevo (una sesión nueva: la anterior queda arriba). Cada respuesta dice quién habla. El modelo y la voz pasan al «⋯». */
+  function enHablar(a) {
+    var sa = App.secretaria && App.secretaria();
+    return !!(a && sa && sa.id === a.id && App.Nav && App.Nav.botonActual && App.Nav.botonActual() === 'hablar');
   }
-  function avisoVieja(a, msgs) {
-    var sid = sesiones[a.id];
-    if (!sid || avisoVisto[sid] || !msgs.length || enCurso[a.id] || (colas[a.id] || []).length) return null;
-    var ts = App.Nav.tsCharla ? App.Nav.tsCharla(a.id) : null;
-    if (!ts || Date.now() / 1000 - ts < VIEJA) return null;
-    var el = h('div.aviso-vieja', { role: 'note' },
-      h('p', 'La última charla con ' + a.nombre + ' es ', h('b', cuandoFue(ts)), '. ¿Seguimos acá o empezamos otra?'),
-      h('div.aviso-vieja-acc',
-        h('button.btn.chico.primario', { type: 'button', onclick: function () { nueva(a.id); } }, App.icono('mas'), 'Nueva charla'),
-        h('button.btn.chico', { type: 'button', onclick: function () { avisoVisto[sid] = true; el.remove(); } }, 'Seguir acá')));
-    return el;
+  var hablarCtl = null;   // {id, selector, conversar, redactar}: lo que el «⋯» de Hablar abre (lo arma pintarChat)
+  function itemsHablar(a) {
+    var c = hablarCtl && hablarCtl.id === a.id && hablarCtl.redactar.isConnected ? hablarCtl : null;
+    var hay = (chats[a.id] || []).some(function (m) { return m.r === 'u'; });
+    var propios = [
+      hay ? { texto: 'Empezar un tema nuevo', icono: 'mas', nota: 'lo de antes queda arriba', accion: function () { nueva(a.id); } } : null,
+      hay && anteriorTema(a.id) ? { texto: 'Seguir con el tema anterior', icono: 'atras', nota: '«' + recortarTema(anteriorTema(a.id)) + '»',
+        accion: function () { seguirAnterior(a.id); } } : null,
+      c ? { texto: 'Modelo y esfuerzo', icono: 'deslizadores', nota: App.tituloModelo(Object.assign({ modelo: App.normModelo(a.modelo) || 'equilibrado' }, c.selector.valor()).modelo),
+        accion: function () { c.selector.abrirEn(c.redactar); } } : null,
+      c && c.conversar ? { texto: 'Conversar por voz', icono: 'onda', accion: function () { c.conversar.click(); } } : null
+    ].filter(Boolean);
+    var resto = itemsCharla(a).filter(function (x) { return x !== '-' && x && x.texto !== 'Borrar charla'; });
+    return propios.concat(propios.length ? ['-'] : [], resto);
+  }
+  /* el tema de antes (el más nuevo de los otros), para volver a él si el nuevo se cortó cuando no debía */
+  function anteriorTema(id) {
+    var todas = App.Nav.charlasDe ? App.Nav.charlasDe(id) : null;
+    if (!todas) return null;
+    return todas.filter(function (s) { return s.session !== sesiones[id]; }).sort(function (x, y) { return (y.ts || 0) - (x.ts || 0); })[0] || null;
+  }
+  function recortarTema(s) {
+    var t = temaTitulo[s.session] || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo) || '';
+    return t.length > 16 ? t.slice(0, 15).trim() + '…' : t;
+  }
+  function seguirAnterior(id) {
+    var s = anteriorTema(id);
+    if (!s || enCurso[id]) { if (enCurso[id]) App.aviso('Esperá a que termine de contestar.'); return; }
+    sinPreguntar[s.session] = true;   // lo elegiste vos: lo próximo que escribas va ahí sin volver a preguntar
+    App.Agente.abrirSesion(id, s.session);
+  }
+  var tocada = {};   // sesión -> cuándo se le escribió desde acá (s): la lista de charlas puede tener una hora vieja
+  function ultimoMovimiento(id) {
+    var sid = sesiones[id]; if (!sid) return null;
+    var ts = App.Nav.tsCharla ? App.Nav.tsCharla(id) : null;
+    return Math.max(ts || 0, tocada[sid] || 0) || null;
+  }
+  /* con una pausa de PAUSA_TEMA o más, antes de mandar se pregunta si lo nuevo sigue con el tema (un modelo rápido lee lo
+     último: tema-charla.ts); si la pregunta falla, en «Hablar» decide el tiempo (VIEJA) y en las demás sigue en la misma. `temaTitulo`: el título que le
+     puso el modelo al tema nuevo, hasta que llega con la lista de charlas */
+  var PAUSA_TEMA = 30 * 60, temaTitulo = {}, sinPreguntar = {};
+  /* sesión nueva sin repintar (la manda enseguida quien la pidió); la anterior queda guardada y se ve arriba */
+  function temaNuevo(id, sid) {
+    guardarSesion(id);
+    sesiones[id] = sid || App.uuid(); chats[id] = []; delete siguientes[id]; sueltas[id] = [];
+    miradaEn[id] = Date.now();
+    App.ChipContexto.fijar(id, null);
+    sesionFija = sesiones[id];
+  }
+  function cuandoTema(ts) {
+    if (!ts) return '';
+    var d = new Date(ts * 1000), hoy = new Date();
+    var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
+    var hm = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    if (dias <= 0) return 'Hoy ' + hm;
+    if (dias === 1) return 'Ayer ' + hm;
+    return d.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '') + ' ' + hm;
+  }
+  function separadorTema(ts, titulo) {
+    var cuando = cuandoTema(ts), t = String(titulo || '').replace(/\s+/g, ' ').trim();
+    if (t.length > 44) t = t.slice(0, 42).trim() + '…';
+    return h('div.tema-sep', h('span', [cuando, t].filter(Boolean).join(' · ')));
+  }
+  /* el hilo de un encargo (lienzo, «Hablar: el hilo de un encargo»): la charla del colega que trabaja en lo que le pasó la
+     secretaría, abierta desde la tarjeta plegada de Hablar. Arriba el nombre del encargo y «Con Tomás · rol»; «‹ Hablar» vuelve */
+  var hiloVivo = null;   // {id, sid, titulo, de, creado}
+  /* mientras se trae la charla, `sesiones` todavía no la tiene: vale también la que se pidió abrir (sesionFija) */
+  function hiloDe(a) { return a && hiloVivo && hiloVivo.id === a.id && (hiloVivo.sid === sesiones[a.id] || hiloVivo.sid === sesionFija) ? hiloVivo : null; }
+  function renglonHilo(a, hilo, pedido) {
+    var de = App.agente(hilo.de), cuando = hilo.creado ? new Date(hilo.creado) : null;
+    var hm = cuando && !isNaN(cuando) ? ' · ' + cuando.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    var txt = (de ? de.nombre + ' se lo pasó' : 'Se lo pasaron') + ' a ' + a.nombre + hm;
+    if (!pedido) return h('div.hilo-origen', txt);
+    return h('details.hilo-origen', h('summary', txt), h('div.hilo-pedido', App.Adjuntos.separar(pedido).texto));
+  }
+  function volverAHablar() { hiloVivo = null; App.Nav.ir('#/hablar'); }
+  function quienHabla(a) { return h('div.msg-quien', App.retratoImg(a, 'retrato', 48), h('span', a.nombre)); }
+  var previasN = {}, trayendoPrev = {};   // agente -> cuántas charlas anteriores se ven arriba; las que se están trayendo
+  var PREVIAS = 2;
+  /* las charlas anteriores (sin las de tareas), la más vieja primero, y si quedan más para «Ver lo anterior» */
+  function previas(id) {
+    var todas = App.Nav.charlasDe ? App.Nav.charlasDe(id) : null;
+    if (!todas) { if (App.Nav.cargarCharlas) App.Nav.cargarCharlas().then(function () { repintar(id); }); return { lista: [], mas: false }; }
+    var otras = todas.filter(function (s) { return s.session !== sesiones[id]; }).sort(function (x, y) { return (y.ts || 0) - (x.ts || 0); });
+    var n = previasN[id] || PREVIAS;
+    return { lista: otras.slice(0, n).reverse(), mas: otras.length > n };
+  }
+  function msgsPrevia(id, sid) {
+    var k = id + '|' + sid;
+    if (porSesion[k]) return porSesion[k].msgs;
+    if (!trayendoPrev[k]) {
+      trayendoPrev[k] = true;
+      api.get('/api/historial', { agent: id, session: sid }).then(function (r) {
+        if (!porSesion[k]) porSesion[k] = { msgs: msgsDe(r), sueltas: [], parcial: true };
+        repintar(id);
+      }).catch(function () { /* queda sin mostrar */ }).then(function () { delete trayendoPrev[k]; });
+    }
+    return null;
+  }
+  /* tu mensaje: las fotos arriba y grandes, después el texto (o la nota de voz) y los demás archivos. Los archivos son los
+     guardados en el historial (bloque al final del texto) o, recién mandado, los que leyó el campo (m.fotos, m.adj) */
+  function burbujaTuya(m) {
+    var sp = App.Adjuntos.separar(m.t), vz = App.Grabadora.partir(sp.texto);
+    var fotos = m.fotos || [];
+    var items = sp.rutas.length ? sp.rutas.map(function (r) { return { nombre: r.split('/').pop(), ruta: r }; })
+      : fotos.concat((m.adj || []).filter(function (n) { return !fotos.some(function (f) { return f.nombre === n; }); })
+        .map(function (n) { return { nombre: n }; }));
+    var g = App.Adjuntos.galeria(items);
+    var b = h('div.msg.u' + (g.fotos ? '.con-fotos' : ''), g.fotos,
+      vz.voz ? h('div.voz-chip', App.Grabadora.icono(), 'Nota de voz') : null,
+      vz.voz ? h('div', vz.texto) : (sp.texto ? (g.fotos ? h('div.msg-u-txt', sp.texto) : sp.texto) : null), g.otros);
+    b.dataset.texto = sp.texto;
+    return b;
+  }
+
+  /* una charla anterior entera, para leer: el separador, lo tuyo y lo de ella (sin tarjetas: esas viven en su charla) */
+  function bloquePrevia(a, s) {
+    var msgs = msgsPrevia(a.id, s.session);
+    var caja = h('div.tema-previo', separadorTema(s.ts, temaTitulo[s.session] || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo)));
+    if (!msgs) { caja.appendChild(App.cargando()); return caja; }
+    var antes = null;
+    msgs.forEach(function (m) {
+      if (m.r === 'u') {
+        caja.appendChild(burbujaTuya(m));
+      } else {
+        if (antes !== 'a') caja.appendChild(quienHabla(a));
+        caja.appendChild(App.htmlSeguro(h('div.msg.a' + (m.e ? '.e' : '')), App.markdown(m.t)));
+      }
+      antes = m.r;
+    });
+    return caja;
   }
   /* el título de la charla abierta es un botón: abre el menú con «Nueva charla» y las últimas charlas
      (bocetos/nueva-charla.html, B). Igual en la compu y en el celular. */
@@ -958,11 +1137,23 @@
         'aria-label': 'Nueva charla', onclick: function () { nueva(a.id); } }, App.icono('mas'));
       /* celular (bocetos de la cabecera, A): arriba «‹», la cara, el nombre con el rol debajo y los botones; abajo, la
          charla abierta a todo lo ancho (tocándola, las otras) con lo que lleva de contexto al lado */
-      var cab = App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre,
-        sub: movil ? (a.rol || '') : subAgente(a), estado: movil ? null : chipContexto(a),
-        acciones: movil ? [botonDetalles(a, false)] : [tituloMenu(a), nuevaBtn, botonDetalles(a, true)],
-        mas: function () { return itemsCharla(a); } });
-      if (movil) cab.appendChild(h('div.agente-charla-fila', tituloMenu(a), chipContexto(a)));
+      /* en «Hablar» (la charla de la secretaría; lienzo, «Hablar, rehecho»): arriba solo «Hablar», la lupa para buscar en
+         las charlas viejas y el «⋯» (tema nuevo, modelo, voz y lo de siempre). Sin cara, sin elegir charla y sin ✕: es un
+         lugar de la barra, no una ventana */
+      var hilo = hiloDe(a);
+      var cab = hilo
+        ? App.cabPanel({ clase: 'agente-cab.hilo-cab', titulo: hilo.titulo || ('Con ' + a.nombre), sub: 'Con ' + a.nombre + (a.rol ? ' · ' + a.rol : ''),
+          volver: { texto: 'Hablar', accion: volverAHablar, titulo: 'Volver a Hablar' }, mas: function () { return itemsCharla(a); } })
+        : enHablar(a)
+        ? App.cabPanel({ clase: 'agente-cab.hablar-cab', titulo: 'Hablar', sinVolver: true,
+          acciones: [h('button.btn.fantasma.icono.hablar-lupa', { type: 'button', title: 'Buscar en las charlas', 'aria-label': 'Buscar en las charlas',
+            onclick: function () { verLado('charlas'); } }, App.icono('buscar'))],
+          mas: function () { return itemsHablar(a); } })
+        : App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre,
+          sub: movil ? (a.rol || '') : subAgente(a), estado: movil ? null : chipContexto(a),
+          acciones: movil ? [botonDetalles(a, false)] : [tituloMenu(a), nuevaBtn, botonDetalles(a, true)],
+          mas: function () { return itemsCharla(a); } });
+      if (movil && !enHablar(a) && !hilo) cab.appendChild(h('div.agente-charla-fila', tituloMenu(a), chipContexto(a)));
       App.add(App.vaciar(der), cab, cuerpo, pie);
       if (compu && App.Nav && App.Nav.enSeccion()) {
         /* compu: al costado, la columna de detalles (charlas, tareas, archivos, notas) o su ficha, si está abierta */
@@ -1002,6 +1193,66 @@
     } }, h('span', actualP[1]), App.icono('abajo')));
   }
 
+  /* «@» en la charla de la secretaría: escribir «@to…» al principio muestra el equipo; elegir a alguien abre su charla con
+     lo que sigue ya escrito (para hablarle directo sin pasar por ella). */
+  function arroba(sec, txt, redactar) {
+    var menu = h('div.arroba.oculto', { role: 'listbox' }), sel = 0, opciones = [];
+    redactar.classList.add('con-arroba');
+    redactar.insertBefore(menu, redactar.firstChild);
+    function sinTildes(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function partes() { var m = /^@(\S*)(?:\s([\s\S]*))?$/.exec(txt.value); return m ? { q: sinTildes(m[1]), resto: m[2] || '' } : null; }
+    function elegir(ag) {
+      var p = partes() || { resto: '' };
+      txt.value = ''; borradores[sec.id] = ''; txt.dispatchEvent(new Event('input'));
+      cerrar(); txt.blur();
+      App.Agente.preguntar(ag.id, p.resto.trim());
+    }
+    function cerrar() { menu.classList.add('oculto'); opciones = []; }
+    function pintar() {
+      var p = partes();
+      if (!p) return cerrar();
+      opciones = ((App.E.oficina && App.E.oficina.agentes) || []).filter(function (x) {
+        return x.id !== sec.id && (!p.q || sinTildes(x.nombre).indexOf(p.q) === 0 || sinTildes(x.id).indexOf(p.q) === 0 || sinTildes(x.rol).indexOf(p.q) >= 0);
+      }).slice(0, 6);
+      if (!opciones.length) return cerrar();
+      sel = Math.min(sel, opciones.length - 1);
+      App.add(App.vaciar(menu), h('div.arroba-cab', 'Hablarle directo a…'), opciones.map(function (x, i) {
+        return h('button.arroba-op' + (i === sel ? '.sel' : ''), { type: 'button', role: 'option',
+          onmousedown: function (e) { e.preventDefault(); }, onclick: function () { elegir(x); } }, App.persona(x, { tam: 48 }));
+      }));
+      menu.classList.remove('oculto');
+    }
+    txt.addEventListener('input', function () { sel = 0; pintar(); });
+    txt.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== txt) cerrar(); }, 150); });
+    txt.addEventListener('keydown', function (e) {
+      if (!opciones.length || menu.classList.contains('oculto')) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : opciones.length - 1)) % opciones.length; pintar(); }
+      else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); elegir(opciones[sel]); }
+      else if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+    }, true);
+  }
+
+  /* con la charla de la secretaría vacía, el campo muestra pedidos de ejemplo escribiéndose solos, para que se vea qué se
+     le puede pedir. Se corta al tocar el campo, al escribir o cuando la charla ya tiene algo (y sin animaciones, nada) */
+  var EJEMPLOS = ['Contratá a alguien que lleve mis gastos', 'Todos los lunes, resumime los mails de proveedores',
+    'Pasale a Tomás el presupuesto de Seba', 'Armá un flujo para cargar las facturas', '@tomas ¿cómo venimos con diciembre?'];
+  function ejemplos(txt, lista, invitacion) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var i = 0, j = 0, borrando = false, reloj = null;
+    function vacia() { return ![].some.call(lista.children, function (c) { return !c.classList.contains('chat-intro'); }); }
+    function quieto() { return !txt.isConnected || document.activeElement === txt || txt.value || !vacia(); }
+    function paso() {
+      if (quieto()) { txt.placeholder = invitacion; if (txt.isConnected && vacia()) reloj = setTimeout(paso, 1500); return; }
+      var ej = EJEMPLOS[i % EJEMPLOS.length], espera = 55;
+      if (!borrando) { j++; if (j >= ej.length) { borrando = true; espera = 1800; } }
+      else { j -= 2; if (j <= 0) { j = 0; borrando = false; i++; espera = 500; } else espera = 20; }
+      txt.placeholder = ej.slice(0, j) + (j ? '' : '…');
+      reloj = setTimeout(paso, espera);
+    }
+    reloj = setTimeout(paso, 1200);
+    txt.addEventListener('focus', function () { txt.placeholder = invitacion; });
+  }
+
   /* ---------------- conversación ---------------- */
   function pintarChat(a, cuerpo, pie) {
     var lista = h('div.chat'), sug = h('div.sugerencias');
@@ -1014,7 +1265,8 @@
     App.add(cuerpo, lista, sug, h('div.bajar-fila', bajar));
     /* a la secretaría se le piden cosas (docs/plan-secretaria-creadora.md), y se le puede pegar cómo trabajás */
     var esSecretaria = !!(App.secretaria && App.secretaria() && App.secretaria().id === a.id);
-    var invitacion = (esSecretaria ? 'Pedile algo a ' : 'Escribile a ') + a.nombre + '…';
+    var hablar = enHablar(a), hilo = hiloDe(a), conQuien = hablar || !!hilo;   // conQuien: cada respuesta dice quién habla
+    var invitacion = hilo ? 'Contestale a ' + a.nombre + '…' : esSecretaria ? 'Pedile algo a la oficina…' : 'Escribile a ' + a.nombre + '…';
     var txt = h('textarea.campo', { rows: 1, placeholder: invitacion, maxlength: esSecretaria ? 60000 : 20000 });
     /* un solo botón grande (como WhatsApp): con la caja vacía graba un audio; con algo escrito o adjunto, envía */
     /* onmousedown sin default: tocarlo no le saca el foco al campo. Si no, en el celular el primer toque solo baja el
@@ -1064,7 +1316,10 @@
     var conversar = esSecretaria && puedeGrabar && App.Conversacion ? App.Conversacion.boton(a) : null;
     if (conversar) conversar.addEventListener('mousedown', function (e) { e.preventDefault(); });
     var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, conversar, parar, enviar);
-    var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
+    var redactar = h('div.redactar.pildora' + (hablar || hilo ? '.redactar-hablar' : ''), h('div.redactar-caja', txt, barra));
+    /* en «Hablar» el modelo y la voz no se ven en el campo (+, el texto y el micrófono): los abre el «⋯» de arriba */
+    hablarCtl = hablar ? { id: a.id, selector: selector, conversar: conversar, redactar: redactar } : null;
+    if (esSecretaria) { arroba(a, txt, redactar); ejemplos(txt, lista, invitacion); }
     accion();
     /* grabar: la franja reemplaza al campo; al mandar, se transcribe en la compu y sale como «(nota de voz) …» */
     function grabar() {
@@ -1088,12 +1343,25 @@
     App.add(pie, adj.lista, adj.error, adj.input, redactar);
     pie.classList.add('pie-chat');
 
+    var conservar = 0;   // «Ver lo anterior»: lo que había abajo queda donde estaba
     function render() {
       App.vaciar(lista); App.vaciar(sug);
       if (trayendoSes[a.id] && trayendoSes[a.id] === sesiones[a.id]) { lista.appendChild(App.cargando('Trayendo la charla…')); return; }
       var msgs = chats[a.id] || [];
-      sug.classList.toggle('al-centro', !msgs.length);
-      if (!msgs.length) {
+      var pv = hablar ? previas(a.id) : { lista: [], mas: false };
+      if (pv.mas) lista.appendChild(h('div.tema-mas', h('button.btn.chico.fantasma', { type: 'button', onclick: function () {
+        previasN[a.id] = (previasN[a.id] || PREVIAS) + 3;
+        conservar = cuerpo.scrollHeight - cuerpo.scrollTop;
+        render();
+      } }, 'Ver lo anterior')));
+      pv.lista.forEach(function (s) { lista.appendChild(bloquePrevia(a, s)); });
+      if (hablar && msgs.length) {
+        var tit = temaTitulo[sesiones[a.id]] || (App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : '');
+        if (!tit || tit === 'Nueva charla') { var pri = msgs.filter(function (m) { return m.r === 'u'; })[0]; tit = pri ? App.Adjuntos.separar(pri.t).texto : ''; }
+        lista.appendChild(separadorTema(ultimoMovimiento(a.id) || Date.now() / 1000, tit));
+      }
+      sug.classList.toggle('al-centro', !msgs.length && !pv.lista.length);
+      if (!msgs.length && !pv.lista.length) {
         var esSec = App.secretaria && App.secretaria() && App.secretaria().id === a.id;
         /* la cara y el nombre ya están en la cabecera: acá no se repiten. La secretaría dice qué se le puede pedir
            (docs/plan-secretaria-creadora.md) */
@@ -1102,14 +1370,14 @@
       }
       var org = renglonOrigen(a);
       if (org) lista.appendChild(org);
-      msgs.forEach(function (m) {
+      if (hilo) lista.appendChild(renglonHilo(a, hilo, msgs[0] && msgs[0].r === 'u' ? msgs[0].t : ''));
+      var previo = null;
+      msgs.forEach(function (m, i) {
+        if (hilo && i === 0 && m.r === 'u') return;   // el pedido de la secretaría: va plegado en el renglón de arriba
+        if (conQuien && m.r !== 'u' && previo !== 'a') lista.appendChild(quienHabla(a));
+        previo = m.r === 'u' ? 'u' : 'a';
         if (m.r === 'u') {
-          // los archivos que le pasaste: los recién mandados (m.adj, nombres) o los guardados en el historial (bloque al final)
-          var sp = App.Adjuntos.separar(m.t);
-          var chipsAdj = sp.rutas.length ? App.Adjuntos.chips(sp.rutas)
-            : (m.adj && m.adj.length ? h('div.adjuntos', m.adj.map(function (n) { return h('div.adjunto', App.icono('clip'), h('span', n)); })) : null);
-          var vz = App.Grabadora.partir(sp.texto);
-          lista.appendChild(h('div.msg.u', vz.voz ? h('div.voz-chip', App.Grabadora.icono(), 'Nota de voz') : null, vz.voz ? h('div', vz.texto) : sp.texto, chipsAdj)).dataset.texto = sp.texto;
+          lista.appendChild(burbujaTuya(m));
         }
         else {
           var plegados = m.pasos ? App.ChatRico.pasosPlegados(m.pasos) : null;
@@ -1125,6 +1393,9 @@
       });
       if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id, true));
       pintarEsperas(a.id);
+      /* las opciones para elegir de una respuesta (```opciones) y lo que mande una página: van a esta charla */
+      lista.dataset.agente = a.id; lista.dataset.sesion = sesiones[a.id] || '';
+      App.ChatRico.marcarOpciones(lista);
       /* cada 3 s mira las tarjetas vivas, pero repinta la charla entera solo si cambiaron (si no, parpadeaba). Si no hay
          vivas pero la charla se va a leer pronto para la memoria, cada 20 s: así «Para recordar» aparece sin volver a entrar */
       var armarSondeo = function () {
@@ -1166,8 +1437,6 @@
         } };
       }
       if ((colas[a.id] || []).length) lista.appendChild(bloqueCola(a));
-      var av = avisoVieja(a, msgs);
-      if (av) lista.appendChild(av);
       cuerpo.scrollTop = cuerpo.scrollHeight;
       /* con el agente trabajando se puede seguir escribiendo (queda en cola) y aparece «Detener» */
       var ocup = !!enCurso[a.id], otra = ocup && !corriendoAca(a.id);   // otra: está respondiendo en otra charla
@@ -1197,8 +1466,11 @@
         });
         if (tareasChip && sg.op.length >= 2) tareasChip.remove();   // hasta tres a la vez: no se amontonan
       }
+      var pend = pendAca(a.id);
+      if (pend) lista.appendChild(bloqueTema(pend));   // lo que espera saber su tema: sigue abajo de todo
       /* al final, con la sugerencia ya puesta: si no, queda cortada debajo del borde */
-      cuerpo.scrollTop = cuerpo.scrollHeight;
+      cuerpo.scrollTop = conservar ? cuerpo.scrollHeight - conservar : cuerpo.scrollHeight;
+      conservar = 0;
       revisarBajar();
     }
 
@@ -1208,25 +1480,83 @@
       if ((!t && !adj.hay()) || leyendo) return;
       if (trayendoSes[a.id] && trayendoSes[a.id] === sesiones[a.id]) { App.aviso('Un segundo: estoy trayendo la charla.'); return; }
       if (ajena(a.id)) { App.aviso(a.nombre + ' todavía está trabajando en esto: escribí cuando termine.'); return; }
-      if (!sesiones[a.id]) {
-        sesiones[a.id] = App.uuid();
-        guardarEleccion(sesiones[a.id], eleccionDe('nueva:' + a.id)); guardarEleccion('nueva:' + a.id, null);
-      }
-      var id = a.id, nombres = adj.nombres(), eleccion = selector.valor(), sesion = sesiones[a.id];
-      alMandarCorreccion(id, t);
-      avisoVisto[sesion] = true;   // seguiste en esta charla: el aviso de «charla vieja» no vuelve
+      /* después de una pausa se pregunta si lo nuevo sigue con el tema. El mensaje sale del campo enseguida y se ve abajo,
+         con «Viendo si es otro tema…», hasta que se sabe a qué charla va; lo que escribas mientras tanto va detrás, a la
+         misma. En «Hablar», si es otro, sesión nueva y la charla de antes queda arriba; en las demás se propone (bloqueTema).
+         El hilo de un encargo es uno solo: ahí no se pregunta */
+      var ult = !hilo && !temaPend[a.id] && !enCurso[a.id] && !(colas[a.id] || []).length && (chats[a.id] || []).length ? ultimoMovimiento(a.id) : null;
+      var pausa = ult ? Date.now() / 1000 - ult : 0;
+      if (sinPreguntar[sesiones[a.id]]) { delete sinPreguntar[sesiones[a.id]]; ult = null; }
+      var preguntar = !!(ult && pausa >= PAUSA_TEMA && t);
+      var id = a.id, nombres = adj.nombres(), eleccion = selector.valor();
       leyendo = true;
       adj.leer().then(function (archivos) {
         txt.value = ''; txt.style.height = '';
         delete borradores[id];
         adj.vaciar(); accion();
-        var m = { t: t, nombres: nombres, archivos: archivos, eleccion: eleccion, sesion: sesion, guardar: adj.guardarEnBiblioteca };
-        // el agente está ocupado: queda en la cola y sale solo cuando termine
-        if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); }
-        else enviarMensaje(id, m);
+        var m = { t: t, nombres: nombres, archivos: archivos, eleccion: eleccion, guardar: adj.guardarEnBiblioteca };
+        var ya = pendAca(id);
+        if (ya) { ya.msgs.push(m); repintar(id); return; }
+        if (!preguntar) { salir(m); return; }
+        var p = temaPend[id] = { de: sesiones[id], nueva: App.uuid(), msgs: [m], pregunta: false, titulo: '', hablar: hablar };
+        repintar(id);
+        api.post('/api/charlas/tema', { agent: id, session: p.de, nueva: p.nueva, texto: t, hablar: hablar })
+          .then(function (r) { return r && r.sigue === false ? { nuevo: true, titulo: r.titulo || '' } : { nuevo: false }; },
+            function () { return { nuevo: hablar && pausa > VIEJA }; })   // si falla: en Hablar decide el tiempo; en las demás, sigue
+          .then(function (d) {
+            if (temaPend[id] !== p) return;
+            if (d.nuevo && !hablar) { p.pregunta = true; p.titulo = d.titulo; repintar(id); return; }
+            resolverTema(id, d.nuevo);
+          });
       }).catch(function (e) {
         adj.error.textContent = e.message;
       }).then(function () { leyendo = false; });
+    }
+    /* lo que espera saber su tema, abajo de todo: mientras se ve, «Viendo si es otro tema…»; si es otro (fuera de Hablar),
+       la pregunta con «Nueva charla» y «Seguir acá» */
+    function bloqueTema(p) {
+      var caja = h('div.tema-espera', p.msgs.map(burbujaEspera));
+      if (!p.pregunta) caja.appendChild(h('div.tema-viendo', 'Viendo si es otro tema…'));
+      else caja.appendChild(h('div.tema-pregunta', { role: 'note' },
+        h('p', p.titulo ? ['Parece otro tema: ', h('b', p.titulo), '. ¿Empezamos una charla nueva?'] : 'Parece otro tema. ¿Empezamos una charla nueva?'),
+        h('div.tema-pregunta-acc',
+          h('button.btn.chico.primario', { type: 'button', onclick: function () { resolverTema(a.id, true); } }, App.icono('mas'), 'Nueva charla'),
+          h('button.btn.chico', { type: 'button', onclick: function () { resolverTema(a.id, false); } }, 'Seguir acá'))));
+      return caja;
+    }
+    /* ya se sabe a qué charla va lo que esperaba: a una nueva (con el título del tema) o a la de antes */
+    function resolverTema(id, nuevo) {
+      var p = temaPend[id]; if (!p) return;
+      delete temaPend[id];
+      /* si mientras se veía el tema cambiaste de charla (Hablar), va a la que tenés abierta */
+      if (sesiones[id] === p.de) {
+        if (nuevo) {
+          temaNuevo(id, p.nueva);
+          if (p.titulo) {
+            temaTitulo[p.nueva] = p.titulo;
+            if (!p.hablar) api.post('/api/charlas/tema', { agent: id, poner: true, nueva: p.nueva, titulo: p.titulo }).catch(function () {});
+          }
+          if (!p.hablar && actual === id && App.modoDerecho() === 'agente') { pestana = 'chat'; pintar(); }   // título y charla nuevos
+        } else tocada[p.de] = Date.now() / 1000;
+      }
+      p.msgs.forEach(salir);
+    }
+    /* el mensaje que espera saber su tema: como uno tuyo, más tenue */
+    function burbujaEspera(m) {
+      return h('div.msg.u.en-espera', m.t || 'Te paso estos archivos.', m.nombres.length ? App.Adjuntos.chips(m.nombres) : null);
+    }
+    function salir(m) {
+      var id = a.id;
+      if (!sesiones[id]) {
+        sesiones[id] = App.uuid();
+        guardarEleccion(sesiones[id], eleccionDe('nueva:' + id)); guardarEleccion('nueva:' + id, null);
+      }
+      m.sesion = sesiones[id];
+      tocada[m.sesion] = Date.now() / 1000;
+      alMandarCorreccion(id, m.t);
+      // el agente está ocupado: queda en la cola y sale solo cuando termine
+      if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); }
+      else enviarMensaje(id, m);
     }
 
     repintarChat = { id: a.id, fn: function () { if (lista.isConnected) render(); } };
@@ -1243,7 +1573,8 @@
         return cargarConsultas(a.id).then(function () { if (actual === a.id && pestana === 'chat') render(); });
       }).catch(function () { chats[a.id] = []; render(); });
     }
-    setTimeout(function () { txt.focus(); }, 60);
+    /* en el celular no: el foco solo no abre el teclado y el campo queda tomado sin que lo hayas tocado */
+    if (!App.tactil()) setTimeout(function () { txt.focus(); }, 60);
   }
 
   /* la charla de una corrida (una tarea, un paso de flujo, un encargo): arriba, de dónde viene, y el camino de vuelta a
@@ -2225,7 +2556,6 @@
       guardarEleccion(sesiones[id], eleccionDe('nueva:' + id)); guardarEleccion('nueva:' + id, null);
     }
     var sid = sesiones[id];
-    avisoVisto[sid] = true;
     var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid, alResponder: alResponder, voz: true };
     if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); }
     else enviarMensaje(id, m);
@@ -2258,7 +2588,6 @@
       sesiones[id] = App.uuid();
       guardarEleccion(sesiones[id], eleccionDe('nueva:' + id)); guardarEleccion('nueva:' + id, null);
     }
-    avisoVisto[sesiones[id]] = true;
     return { sesion: sesiones[id], eleccion: eleccionDe(sesiones[id]) };
   }
 
@@ -2625,10 +2954,20 @@
     /* llegó o se respondió un pedido de permiso (permisos.js): el número junto al campo y su lista */
     alCambiarPermisos: function () { if (actual) { actualizarAvisos(actual); llenarEsperan(actual); } }, cerrar: cerrar, alCerrar: alCerrar, actual: function () { return actual; }, nuevaTarea: nuevaTarea, editarTarea: editarTarea,
     /* abre una conversación concreta del agente (p. ej. la de una entrega) en su pestaña de chat */
-    abrirSesion: function (id, sid) {
+    /* el hilo de un encargo, desde su tarjeta plegada en Hablar: info {titulo, de, creado} */
+    abrirHilo: function (id, sid, info) {
       var a = App.agente(id); if (!a) return;
+      hiloVivo = Object.assign({ id: id, sid: sid }, info || {});
       actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
     },
+    hiloAbierto: function (id) { return !!(hiloVivo && hiloVivo.id === id); },
+    abrirSesion: function (id, sid) {
+      var a = App.agente(id); if (!a) return;
+      hiloVivo = null;
+      actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
+    },
+    /* abre la charla de `id` con `texto` ya escrito en el campo, sin mandarlo («Preguntarle a Clara» desde el menú de una fila) */
+    preguntar: function (id, texto) { if (!App.agente(id)) return; borradores[id] = texto; abrir(id, 'chat'); },
     nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, conversar: conversar, vivo: vivo, sesionVoz: sesionVoz, precargar: precargar,
     ocupado: function (id) { return !!enCurso[id]; },
     sesion: function (id) { return sesiones[id] || null; },

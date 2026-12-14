@@ -8,9 +8,10 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { accionesDe } from '../../src/acciones.js'
 import { audioDe, leerWav } from '../../src/audio.js'
 import { mcpDe } from '../../src/consultas.js'
-import { Delegaciones, delegacionesDe, herramientasDelegar, instruccionesCharla, leerCuando } from '../../src/delegar.js'
+import { Delegaciones, delegacionesDe, herramientasDelegar, instruccionesCharla, leerCuando, TarjetasStore } from '../../src/delegar.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { SugerenciaRespuesta } from '../../src/sugerencia-respuesta.js'
+import { TemaCharla } from '../../src/tema-charla.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -102,9 +103,61 @@ describe('delegar desde la charla', () => {
     // turno 1: debajo de la primera respuesta (mensaje 0 de la persona, 1 de marce)
     expect(t).toMatchObject({ tipo: 'delegacion', agente: 'marce', session: S1, turno: 1, para: 'nico', nombre: 'Presupuesto Prospera', consigna })
     expect(t.entrega).toBeGreaterThan(0)
+    // el hilo: la charla donde trabajó nico (la tarjeta plegada de Hablar lo abre)
+    expect(typeof t.hilo).toBe('string')
+    expect(t.hilo).not.toBe(S1)
+    expect(t.tePregunta).toBe(false)
+    // si nico deja una pregunta abierta en ese hilo, la tarjeta lo dice («Nico te hace una pregunta»)
+    new TarjetasStore(b.servicios.store.db).crear({ oficina: carpeta, agente: 'nico', sid: t.hilo, turno: 1, tipo: 'pregunta', estado: 'abierta', datos: { texto: '¿En pesos?' } })
+    expect((await tarjetas()).tarjetas[0].tePregunta).toBe(true)
     expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })[0]?.agente).toBe('nico')
     const p = encargoDeNico()!.at(-1)!
     expect(p).toContain('Encargo que Ana le pidió a Marce (Rol de marce) en una charla, para vos')
+  })
+
+  describe('solo confirmar', () => {
+    /** Delega con soloConfirmar y espera a que la tarjeta termine. */
+    async function confirmar(extra: string) {
+      Delegaciones.ventana = 0
+      const x = await preparar()
+      x.sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Registro de dolor', consigna: consigna + ' ' + extra, explicito: true, soloConfirmar: true } }])
+      await x.chat('MCP_LLAMAR decile a Nico que lo registre')
+      expect(await esperar(async () => ['hecha', 'fallida'].includes((await x.tarjetas()).tarjetas[0]?.estado), 20)).toBe(true)
+      return { ...x, t: (await x.tarjetas()).tarjetas[0] }
+    }
+
+    test('el colega confirma con un ok: la tarjeta queda hecha, sin entrega de texto, y se le pide la salida estructurada', async () => {
+      const { sb, t, b, carpeta } = await confirmar('')
+      expect(t).toMatchObject({ estado: 'hecha', soloConfirmar: true })
+      expect(t.entrega).toBeUndefined()
+      expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })).toHaveLength(0)
+      const l = sb.llamadas.find((a) => a.includes('nico') && (a[a.length - 1] ?? '').includes(consigna))!
+      expect(JSON.parse(Sandbox.valor(l, '--json-schema')!).required).toEqual(['hecho', 'nota'])
+    })
+
+    test('si ve algo para sugerir, la nota es la entrega (sin repetir la confirmación)', async () => {
+      const { t, b, carpeta } = await confirmar('FAKE_SUGERENCIA')
+      expect(t.estado).toBe('hecha')
+      expect(t.entrega).toBeGreaterThan(0)
+      expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })[0]?.texto).toBe('Te sugiero seguir anotando a las 20:00.')
+    })
+
+    test('si no pudo, la nota explica por qué y queda como entrega', async () => {
+      const { t, b, carpeta } = await confirmar('FAKE_NO_PUDO')
+      expect(t.entrega).toBeGreaterThan(0)
+      expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })[0]?.texto).toBe('No encontré el registro.')
+    })
+
+    test('sin soloConfirmar todo sigue igual: respuesta de texto y entrega', async () => {
+      Delegaciones.ventana = 0
+      const { sb, chat, tarjetas } = await preparar()
+      sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Presupuesto', consigna, explicito: true } }])
+      await chat('MCP_LLAMAR decile a Nico')
+      expect(await esperar(async () => (await tarjetas()).tarjetas[0]?.estado === 'hecha', 20)).toBe(true)
+      const t = (await tarjetas()).tarjetas[0]
+      expect(t.soloConfirmar).toBeUndefined()
+      expect(t.entrega).toBeGreaterThan(0)
+    })
   })
 
   test('dentro de la ventana se puede deshacer y nunca corre; «ya» lo lanza sin esperar', async () => {
@@ -311,6 +364,22 @@ describe('preguntar', () => {
     expect((await decidir(t.id, 'responder', 0)).status).toBe(409)
   })
 
+  test('descartar una pregunta la saca de lo que te espera, sin mensaje para el agente; ya no se puede contestar', async () => {
+    const { sb, b, chat, tarjetas, decidir } = await preparar()
+    sb.llamadasMCP('marce', [{ name: 'preguntar', arguments: { texto: '¿Qué parte querés simplificar?', opciones: [{ texto: 'La app' }, { texto: 'Los conceptos' }] } }])
+    await chat('MCP_LLAMAR mandale los precios a Prospera')
+    const t = (await tarjetas()).tarjetas[0]
+    expect((await llamar(b, 'GET', '/api/actividad')).obj.teEsperan).toBe(1)
+    const r = await decidir(t.id, 'descartar')
+    expect(r.status).toBe(200)
+    expect(r.obj.mensaje).toBeUndefined()
+    expect((await tarjetas()).tarjetas[0]).toMatchObject({ estado: 'descartada' })
+    expect((await llamar(b, 'GET', '/api/charlas/pendientes')).obj.tarjetas).toHaveLength(0)
+    expect((await llamar(b, 'GET', '/api/actividad')).obj.teEsperan).toBe(0)
+    expect((await decidir(t.id, 'descartar')).status).toBe(409)
+    expect((await decidir(t.id, 'responder', 0)).status).toBe(409)
+  })
+
   test('la sugerencia de respuesta: una sola llamada al abrirla, queda en la tarjeta y viaja con lo pendiente', async () => {
     const { sb, b, chat, tarjetas } = await preparar()
     sb.llamadasMCP('marce', [{ name: 'preguntar', arguments: { texto: '¿Lo mando hoy?' } }])
@@ -428,5 +497,67 @@ describe('audio', () => {
     expect(f.obj.error).toContain('sin motor')
     a.transcribir = async () => '   '
     expect((await post(wav(1))).status).toBe(422)
+  })
+})
+
+describe('el tema de «Hablar»', () => {
+  test('después de una pausa: sigue con el tema o es otro; si es otro, el título queda para la sesión nueva', async () => {
+    const { sb, b, chat } = await preparar()
+    await chat('¿con qué se pega un rompecabezas?')
+    const antes = sb.llamadas.length
+    const sigue = await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, nueva: S2, texto: '¿y va atrás o adelante?' })
+    expect(sigue.obj).toEqual({ sigue: true })
+    expect(sb.llamadas.length).toBe(antes + 1)
+    const prompt = sb.llamadas[antes]!.at(-1)!
+    expect(prompt).toContain('rompecabezas')
+    expect(prompt).toContain('¿y va atrás o adelante?')
+    const otro = await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, nueva: S2, texto: 'acordame de comprar PAN' })
+    expect(otro.obj).toEqual({ sigue: false, titulo: 'Comprar pan' })
+    await chat('acordame de comprar PAN', { session: S2 })
+    const ses = (await llamar(b, 'GET', '/api/sesiones', undefined, { agent: 'marce' })).obj.sesiones
+    expect(ses.find((s: any) => s.session === S2).titulo).toBe('Comprar pan')
+    expect(ses.find((s: any) => s.session === S1).titulo).toBe('¿con qué se pega un rompecabezas?')
+  })
+
+  test('fuera de Hablar: el prompt dice el rol, el título no se guarda solo y se pone con «poner» al elegir «Nueva charla»', async () => {
+    const { sb, b, chat } = await preparar()
+    await chat('¿con qué se pega un rompecabezas?')
+    const antes = sb.llamadas.length
+    const otro = await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, nueva: S2, texto: 'acordame de comprar PAN', hablar: false })
+    expect(otro.obj).toEqual({ sigue: false, titulo: 'Comprar pan' })
+    const prompt = sb.llamadas[antes]!.at(-1)!
+    expect(prompt).not.toContain('su secretaria')
+    expect(prompt).toContain('charla aparte')
+    await chat('acordame de comprar PAN', { session: S2 })
+    let ses = (await llamar(b, 'GET', '/api/sesiones', undefined, { agent: 'marce' })).obj.sesiones
+    expect(ses.find((s: any) => s.session === S2).titulo).toBe('acordame de comprar PAN')
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', poner: true, nueva: S2, titulo: 'Comprar pan' })).obj).toEqual({ ok: true })
+    ses = (await llamar(b, 'GET', '/api/sesiones', undefined, { agent: 'marce' })).obj.sesiones
+    expect(ses.find((s: any) => s.session === S2).titulo).toBe('Comprar pan')
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', poner: true, nueva: 'x', titulo: 'a' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'nadie', poner: true, nueva: S2, titulo: 'a' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', poner: true, nueva: S2, titulo: ' ' })).status).toBe(400)
+  })
+
+  test('un tema vacío sigue sin preguntar; datos de más o de menos, 400; si el modelo no contesta algo que se entienda, 502', async () => {
+    const { sb, b, chat } = await preparar()
+    const antes = sb.llamadas.length
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, texto: 'hola' })).obj).toEqual({ sigue: true })
+    expect(sb.llamadas.length).toBe(antes)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'nadie', session: S1, texto: 'hola' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: 'x', texto: 'hola' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, texto: ' ' })).status).toBe(400)
+    expect((await llamar(b, 'GET', '/api/charlas/tema')).status).toBe(405)
+    await chat('algo')
+    sb.responder('tema', 'no sé')
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, texto: 'otra cosa' })).status).toBe(502)
+  })
+
+  test('parsear', () => {
+    expect(TemaCharla.parsear('{"sigue":true,"titulo":"x"}')).toEqual({ sigue: true })
+    expect(TemaCharla.parsear('Listo: {"sigue":false,"titulo":"  \\"Turno del   dentista.\\" "}')).toEqual({ sigue: false, titulo: 'Turno del dentista' })
+    expect(TemaCharla.parsear('{"sigue":false}')).toEqual({ sigue: false })
+    expect(TemaCharla.parsear('{"sigue":"no"}')).toBeUndefined()
+    expect(TemaCharla.parsear('nada')).toBeUndefined()
   })
 })

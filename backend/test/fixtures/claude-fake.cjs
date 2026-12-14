@@ -33,6 +33,12 @@ const conEsquema = (s) => {
     const sv = { ocurrio: llego, evidencia: llego ? 'Llegó el mail de Bringit: guía ESP-123.' : 'Revisé el correo: nada todavía.' }
     return JSON.stringify({ ...o, result: JSON.stringify(sv), structured_output: sv })
   }
+  // una delegación «solo confirmar» (esquema con «hecho»): ok sin nota; con FAKE_SUGERENCIA en la consigna trae una nota, y
+  // con FAKE_NO_PUDO, hecho en false
+  if (esquema.includes('"hecho"')) {
+    const sv = { hecho: !mensajeFake.includes('FAKE_NO_PUDO'), nota: mensajeFake.includes('FAKE_SUGERENCIA') ? 'Te sugiero seguir anotando a las 20:00.' : mensajeFake.includes('FAKE_NO_PUDO') ? 'No encontré el registro.' : '' }
+    return JSON.stringify({ ...o, result: JSON.stringify(sv), structured_output: sv })
+  }
   const nada = mensajeFake.includes('NADA_PARA_AVISAR')
   const so = { respuesta: o.result, novedades: !nada, pendientes: false }
   return JSON.stringify({ ...o, result: JSON.stringify(so), structured_output: so })
@@ -143,6 +149,12 @@ async function main() {
   if (m.includes('a contestar rápido una pregunta')) {
     if (fs.existsSync(p('resp.sugerencia.json'))) { process.stdout.write(fs.readFileSync(p('resp.sugerencia.json'))); fin(); return 0 }
     salida(JSON.stringify({ type: 'result', result: '{"sugerir":true,"texto":"Conviene el mail: es más rápido.","respuestas":["Sí, dale","No, esperá"]}', is_error: false, total_cost_usd: 0.002 })); fin(); return 0
+  }
+  // el tema de «Hablar» (tema-charla.ts): lo de resp.tema.json si existe; si no, «otro tema» si el mensaje dice PAN
+  if (m.includes('Decidí si el mensaje nuevo sigue con lo que venían hablando')) {
+    if (fs.existsSync(p('resp.tema.json'))) { process.stdout.write(fs.readFileSync(p('resp.tema.json'))); fin(); return 0 }
+    const otro = /## El mensaje nuevo\n[^\n]*PAN/.test(m)
+    salida(JSON.stringify({ type: 'result', result: otro ? '{"sigue":false,"titulo":"«Comprar pan»."}' : '{"sigue":true,"titulo":""}', is_error: false, total_cost_usd: 0.001 })); fin(); return 0
   }
   // los cambios de un toque de una propuesta (cambios-propuesta.ts): lo de resp.cambios.json si existe
   if (m.includes('qué cambios cortos podría querer pedirle')) {

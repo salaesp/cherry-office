@@ -287,3 +287,74 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .redactar.conversando .redactar-accion.es-mic { display: none; }
 /* el botón de ondas («Conversar») en la barra de la charla con la secretaría */
 .redactar-barra .redactar-conversar:hover { color: var(--texto); }
+
+/* celular: con la cara de la secretaría en la barra (es «Hablar»), el botón «Hablar» común no va */
+.riel-sec-movil:not(.oculto):not(:empty) ~ .riel-item[data-globo="hablar"] { display: none; }
+
+/* encargo plegado en la charla: un renglón que abre su hilo */
+.tj-plegada { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel); cursor: pointer; min-width: 0; }
+.tj-plegada:hover { background: var(--panel-2); }
+.tj-plegada:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.tj-plegada .retrato-mini { width: 28px; height: 28px; border-radius: 50%; flex: none; object-fit: cover; image-rendering: pixelated; background: var(--panel-2); }
+.tj-pl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tj-pl-nom { font-size: calc(13px + var(--mas-letra)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tj-pl-est { font-size: calc(12px + var(--mas-letra)); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+.tj-pl-est .giro { width: 10px; height: 10px; flex: none; }
+.tj-plegada.hecha .tj-pl-est { color: var(--ok); }
+.tj-plegada.fallida .tj-pl-est { color: var(--peligro); }
+.tj-plegada.cancelada { opacity: .6; }
+.tj-plegada > svg { flex: none; width: 14px; height: 14px; color: var(--tenue); }
+.tj-plegada:not([role]) { cursor: default; }
+.tj-plegada:not([role]):hover { background: var(--panel); }
+
+/* «@» en la charla de la secretaría: el equipo, encima del campo */
+.redactar.con-arroba { position: relative; }
+.arroba { position: absolute; left: 0; right: 52px; bottom: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--linea-fuerte); border-radius: var(--r-panel, 12px); box-shadow: var(--sombra-flota, 0 8px 24px rgba(0,0,0,.18)); }
+.arroba-cab { font-size: calc(11px + var(--mas-letra)); color: var(--suave); padding: 4px 8px 2px; }
+.arroba-op { display: flex; align-items: center; text-align: left; font: inherit; padding: 6px 8px; border: 0; border-radius: var(--r-control); background: none; color: var(--texto); cursor: pointer; }
+.arroba-op.sel, .arroba-op:hover { background: var(--panel-2); }
+.arroba-op .retrato-mini { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; image-rendering: pixelated; margin-right: 8px; }
+
+/* respuestas rápidas: chips redondos en fila; ya contestada, una línea gris */
+.tj-opciones.chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.tj-opciones.chips .tj-opcion { min-height: 40px; padding: 0 16px; border-radius: 999px; justify-content: center; }
+.tj-opciones.chips .tj-opcion b { font-weight: 500; }
+.tj-elegiste { display: flex; align-items: center; gap: 6px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
+.tj-elegiste svg { width: 14px; height: 14px; flex: none; }
+.tj-plegada.con-ent { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; cursor: default; }
+.tj-plegada.con-ent:hover { background: var(--panel); }
+.tj-pl-fila { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tj-ent { padding-top: 10px; border-top: 1px solid var(--linea); }
+.tj-ent-doc { max-height: 5.4em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
+.tj-ent.entera .tj-ent-doc, .tj-ent.corta .tj-ent-doc { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.tj-ent-doc .md-doc { font-size: calc(14px + var(--mas-letra)); line-height: 1.55; }
+.tj-ent-doc .md-doc > :first-child { margin-top: 0; }
+.tj-ent-doc .md-doc h1, .tj-ent-doc .md-doc h2, .tj-ent-doc .md-doc h3 { font-size: calc(15px + var(--mas-letra)); margin: 12px 0 4px; }
+.tj-ent-pie { display: flex; align-items: center; gap: 14px; margin-top: 6px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
+.tj-ent-pie .enlace { color: var(--suave); }
+.tj-ent-pie .tj-ent-seguir { color: var(--texto); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.tj-ent-seguir svg { width: 15px; height: 15px; transition: transform .15s; }
+.tj-ent.entera .tj-ent-seguir svg { transform: rotate(180deg); }
+.tj-ent.entera .tj-ent-seguir { text-decoration: underline; }
+.tj-ent-enlaces { display: none; gap: 14px; }
+.tj-ent.entera .tj-ent-enlaces, .tj-ent.corta .tj-ent-enlaces { display: inline-flex; }
+.tj-ent-pie .enlace { white-space: nowrap; }
+.tj-ent-esp { flex: 1; }
+.tj-ent.corta .tj-ent-seguir { display: none; }
+.tj-plegada.te-pregunta .tj-pl-est { color: var(--aviso); font-weight: 600; }
+.tj-pl-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); flex: none; }
+/* «Aprobar todo» (agente.js): franja fija abajo de la lista; al confirmar, lo que va a pasar en un renglón por cosa */
+.esperan-pie { position: sticky; bottom: -10px; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 10px -10px -10px; padding: 10px 12px;
+  background: var(--panel-2); border-top: 1px solid var(--linea); border-radius: 0 0 var(--r-hoja) var(--r-hoja); }
+.esperan-pie[hidden] { display: none; }
+.esperan-pie.conf { flex-wrap: wrap; background: var(--aviso-suave); }
+.esperan-que { flex: 1; min-width: 0; font-size: calc(12px + var(--mas-letra)); color: var(--suave); line-height: 1.4; }
+.esperan-pie.conf .esperan-que { color: var(--texto); }
+.esperan-que ul { margin: 4px 0 0; padding-left: 18px; color: var(--suave); }
+.esperan-que li { overflow-wrap: anywhere; }
+.esperan-pie > .btn.primario { flex: none; }
+.esperan-conf-bs { display: flex; gap: 8px; justify-content: flex-end; width: 100%; }
+/* en el celular (hoja): el botón ancho, al alcance del pulgar */
+.hoja .esperan-pie { bottom: -16px; margin: 0 -16px -16px; border-radius: 0; padding: 12px 16px; flex-wrap: wrap; }
+.hoja .esperan-pie > .btn.primario, .hoja .esperan-conf-bs > .btn { flex: 1; height: 40px; }
+.hoja .esperan-pie:not(.conf) .esperan-que { flex-basis: 100%; }

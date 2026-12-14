@@ -87,7 +87,7 @@ App.Permisos = (function () {
     var reglas = p.reglas || [];
     var grupos = App.humano.reglas(reglas), siempre = grupos.map(textoGrupo).join(' · ');
     function boton(sel, texto, decision, titulo) {
-      return h('button.btn.chico' + sel, { disabled: ocupado, title: titulo || '', onclick: function () { responder(p, decision); } }, texto);
+      return h('button.btn.chico' + sel, { disabled: ocupado, title: titulo || '', onclick: function () { responder(p, decision).catch(function () {}); } }, texto);
     }
     return App.Tarjetas.caja({ clase: 'permiso', icono: 'escudo', titulo: a.nombre + ' pide permiso', estado: 'te_espera',
       cuerpo: [
@@ -104,7 +104,8 @@ App.Permisos = (function () {
 
   function responder(p, decision) {
     enviando[p.id] = true; pintar();
-    App.api.post('/api/permisos/' + encodeURIComponent(p.id), { decision: decision }).then(function (r) {
+    var fallo = null;
+    return App.api.post('/api/permisos/' + encodeURIComponent(p.id), { decision: decision }).then(function (r) {
       var ag = App.agente(p.agente);
       if (ag && r && r.reglas) ag.reglas = r.reglas;
       lista = lista.filter(function (x) { return x.id !== p.id; });
@@ -113,9 +114,11 @@ App.Permisos = (function () {
     }).catch(function (e) {
       lista = lista.filter(function (x) { return x.id !== p.id; });
       App.aviso(e.message, true);
+      fallo = e;
     }).then(function () {
       delete enviando[p.id]; firma = ''; pintar();
       if (App.Actividad) App.Actividad.ya();
+      if (fallo) throw fallo;   // para «Aprobar todo» (agente.js): el aviso ya salió
     });
   }
 
@@ -237,5 +240,5 @@ App.Permisos = (function () {
   }
 
   if (App.on) App.on('actividad', function (r) { aplicar(r.permisos || []); });
-  return { pendientes: function () { return lista.slice(); }, deCharla: deCharla, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo };
+  return { pendientes: function () { return lista.slice(); }, deCharla: deCharla, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, responder: responder, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo };
 })();

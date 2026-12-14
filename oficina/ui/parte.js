@@ -78,7 +78,7 @@ App.Parte = (function () {
       volver: { texto: 'Bandeja', accion: function () { App.salirSubvista(alaBandeja); } } });
     if (vista === 'juez') return App.cabPanel({ icono: 'regla', titulo: 'Lo que decidió el juez', sub: sub,
       volver: { texto: 'Bandeja', accion: function () { App.salirSubvista(alaBandeja); } } });
-    return App.cabPanel({ icono: 'bandeja', titulo: 'Bandeja', sub: sub });
+    return App.cabPanel({ icono: 'bandeja', titulo: 'Pendiente', sub: sub });
   }
 
   function cargar(conGiro) {
@@ -88,10 +88,11 @@ App.Parte = (function () {
     /* con la copia de la última vez (App.api.copia, base.js) la Bandeja se ve al instante; se repinta solo si cambió */
     var cP = conGiro && vista === 'pendientes' ? api().copia('/api/parte') : null, cC = cP ? api().copia('/api/charlas/pendientes') : null;
     var copiaTexto = cP && cC ? JSON.stringify([cP, cC]) : null;
-    if (copiaTexto) pintar(cP, cC);
-    else if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.cargando('Trayendo lo que te espera…'))));
+    if (copiaTexto) { pintar(cP, cC); App.actualizando.empezar('pendiente', api().copiaTs('/api/parte')); }
+    else if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.esqueleto(7, 'Trayendo lo que te espera…'))));
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
+      if (copiaTexto) App.actualizando.terminar('pendiente');
       if (n !== pedido || !abiertoPanel()) return;
       vigilarJuez(r[1]);
       if (copiaTexto && JSON.stringify(r) === copiaTexto) return;
@@ -101,6 +102,7 @@ App.Parte = (function () {
       pintar(r[0], r[1]);
       if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
     }).catch(function (e) {
+      if (copiaTexto) App.actualizando.terminar('pendiente');
       if (n !== pedido || !abiertoPanel()) return;
       App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
     });
@@ -219,8 +221,16 @@ App.Parte = (function () {
   var JUEZ_MIRA = 'el juez lo está mirando';
   /* lo que te espera, en orden: preguntas y propuestas de las charlas, acciones, cambios en la oficina, «Para la memoria»,
      los flujos que te tocan y los avisos que piden algo */
-  function filasEsperan(p, pend, alCambiar, cx) {
-    var out = [], sf = sinFlujos(p, pend);
+  /* por qué lo propone, en una línea: lo que ya comprobó, o de dónde salió («Mamá por WhatsApp: «…»») */
+  function porQueSugiere(a) {
+    if (a.nota) return a.nota;
+    var o = a.origen; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { o = null; } }
+    if (!o || !(o.de || o.cita)) return '';
+    return [o.de, o.por ? 'por ' + o.por : ''].filter(Boolean).join(' ') + (o.cita ? (o.de ? ': ' : '') + '«' + o.cita + '»' : '');
+  }
+  /* `sug`: si viene, las acciones que propone la secretaría van ahí (el bloque «<Secretaría> sugiere»), con su porqué */
+  function filasEsperan(p, pend, alCambiar, cx, sug) {
+    var out = [], sf = sinFlujos(p, pend), sec = App.secretaria && App.secretaria();
     sf.tarjetas.forEach(function (t) {
       var ag = App.agente(t.agente), quien = b(nombre(t.agente)), frase;
       if (t.tipo === 'pregunta') frase = [quien, ' te pregunta: ', t.texto];
@@ -233,6 +243,13 @@ App.Parte = (function () {
         cx: cx, item: { clave: 't' + t.id, tipo: 'tarjeta', espera: true, t: t }, alTocar: function () { aCharla(t.agente, t.session); } }));
     });
     (pend.acciones || []).forEach(function (a) {
+      var pq = sug && sec && a.agente === sec.id ? porQueSugiere(a) : '';
+      if (pq) {
+        sug.push(renglon({ punto: 'espera', marca: 'chispa', frase: [h('b', a.resumen || 'Una acción'), h('small.rg-porque', pq)], title: (a.resumen || '') + ' — ' + pq,
+          cuando: a.juezMira ? null : a.creada, cuandoTxt: a.juezMira ? JUEZ_MIRA : null, cx: cx, item: { clave: 'a' + a.id, tipo: 'accion', espera: true, a: a },
+          alTocar: function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); } }));
+        return;
+      }
       out.push(renglon({ punto: 'espera', marca: App.agente(a.agente) || 'chispa', frase: [b(nombre(a.agente)), ' te propone: ', a.resumen || 'una acción'],
         cuando: a.juezMira ? null : a.creada, cuandoTxt: a.juezMira ? JUEZ_MIRA : null, cx: cx, item: { clave: 'a' + a.id, tipo: 'accion', espera: true, a: a },
         alTocar: function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); } }));
@@ -417,6 +434,8 @@ App.Parte = (function () {
     (p.bloqueos || []).forEach(function (bl) {
       if (bl.tipo === 'corrida' && abiertos[String(bl.ref)]) return;   // ya está en el de su flujo
       if (bl.tipo === 'asuntos') return;   // asuntos quietos: casi siempre esperan a otro, no hay nada que hacer (el coordinador igual los ve)
+      /* un hito vencido ya está en la agenda («De antes», con su círculo para cerrarlo): no va dos veces */
+      if (bl.tipo === 'proyecto' && App.Agenda && /^Hito «/.test(bl.motivo || '')) return;
       var proy = bl.tipo === 'proyecto' || bl.tipo === 'proyectos';
       out.push(renglon({ marca: bl.tipo === 'corrida' ? 'flujo' : bl.tipo === 'espera' ? 'reloj' : proy ? 'bandera' : 'alerta',
         frase: proy ? [b(bl.titulo), bl.motivo ? ': ' + bl.motivo : ''] : [bl.texto], title: bl.texto,
@@ -456,13 +475,18 @@ App.Parte = (function () {
     }
     /* op.alElegir(item): lo que se resuelve sin salir se elige en vez de navegar (la Bandeja abre su detalle; Hoy la abre ahí) */
     var cx = op.alElegir ? { elegir: op.alElegir, items: [] } : null;
-    var esperan = filasEsperan(p, pend, op.alCambiar, cx);
+    var sug = [], esperan = filasEsperan(p, pend, op.alCambiar, cx, sug);
     var ent = filasEntregas(p, pend, op.alCambiar, cx);
     var fj = filaJuez(pend), filas = esperan.concat(ent.espera, ent.leer, fj ? [fj] : []);
     if (filas.length) out.push(h('div.rg-lista', filas));
+    /* lo que la secretaría propone hacer por su cuenta, aparte y con el porqué (bocetos: Sugerencias) */
+    var sec = App.secretaria && App.secretaria();
+    if (sug.length) out.push(App.seccion((sec ? sec.nombre : 'La secretaría') + ' sugiere', h('div.rg-lista.rg-sugiere', sug), { cuenta: String(sug.length) }));
     var cxT = cx ? { elegir: cx.elegir, items: [] } : null;
     var tr = seccionTrabajando(p, cxT);
-    if (!n && !filas.length) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
+    /* sin nada que te espere: en Pendiente, una línea chica (lienzo, «Pendiente, rehecho»); en el resto, el «Todo al día» */
+    if (!n && !filas.length && op.nadaChico !== undefined) { if (op.nadaChico) out.push(h('div.pend-nada', App.icono('ok'), 'Nada te espera')); }
+    else if (!n && !filas.length) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
     out.push(tr);
     var prox = op.sinMasTarde ? [] : (p.proximas || []).slice(0, op.max || 5);
     if (prox.length) out.push(App.seccion('Más tarde', App.caja(prox.map(filaProxima))));
@@ -475,9 +499,8 @@ App.Parte = (function () {
     var cui = App.Cuidado && App.Cuidado.fila ? App.Cuidado.fila() : null;
     var filas = [
       cui,
-      App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad }),
-      App.fila({ cmp: true, marca: 'bandeja', titulo: 'Entregas', sub: 'Todo lo que entregaron los agentes', alTocar: function () { verEntregas(''); } })
-    ];
+      App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad })
+    ];   // las entregas ya no van acá: son «Hecho», en la barra
     return App.caja(filas.filter(Boolean), 'bandeja-pie');
   }
 
@@ -506,7 +529,7 @@ App.Parte = (function () {
   if (App.on) ['actividad', 'trabajos'].forEach(function (ev) { App.on(ev, function () {
     if (!abiertoPanel() || vista !== 'pendientes' || !trabajandoEl || !trabajandoEl.parentNode || !ultimoParte) return;
     repintarTrabajando();
-    if (cabEl) cabEl.ponerSub(textoCuenta(cuenta(ultimoParte, ultimoPend)));
+    if (cabEl) { var nc = cuenta(ultimoParte, ultimoPend); cabEl.ponerSub(nc ? textoCuenta(nc) : null); }
     /* alguien dejó de trabajar: puede haber dejado algo (una pregunta nueva, una entrega); la lista se pone al día */
     if (ev === 'actividad') {
       var ahora = Object.keys(App.E.actividad || {}), termino = trabajaban.some(function (id) { return ahora.indexOf(id) < 0; });
@@ -586,7 +609,7 @@ App.Parte = (function () {
 
   /* la lista de entregas en un estado: '' = todas (el historial, en Archivos › Entregas), 'sin_revisar' = lo que falta */
   function verEntregas(estado) {
-    if (!estado) { App.Nav.ir('#/archivos/entregables'); return; }
+    if (!estado) { App.Nav.ir('#/hecho'); return; }
     if (App.Entregables && App.Entregables.lista) App.Entregables.lista(estado); else App.Nav.ir('#/bandeja/revisar');
   }
 
@@ -601,20 +624,25 @@ App.Parte = (function () {
       mas: [{ texto: 'No mostrar más', icono: 'cerrar', accion: function () { try { localStorage.setItem(PRIMEROS, 'no'); } catch (e) {} alCambiar(); } }] })));
   }
 
-  /* la Bandeja: los grupos de arriba (los mismos que Hoy) y el pie; sin nada pendiente, «Todo al día» con dos botones
-     para empezar algo (de la lista única de «Nuevo…», app.js) */
+  /* Pendiente (lienzo, «Pendiente, rehecho»): arriba las pestañas «Hoy | Todo» para la pantalla entera; lo que te espera
+     (o «Nada te espera», chico) y tu agenda. En «Todo», al final, una línea con cómo le fue hoy a la oficina (Actividad) */
+  var pestanaPend = 'hoy';
+  function verPestana(v) { if (v === pestanaPend) return; pestanaPend = v; if (ultimoParte) pintar(ultimoParte, ultimoPend); }
+  function lineaActividad(p) {
+    var r = resumenPaso((p || {}).paso).replace(/^Hoy: /, '');
+    return h('button.pend-actividad', { type: 'button', onclick: irActividad },
+      h('span', r === 'Qué pasó hoy' ? 'Lo que hizo hoy la oficina' : 'La oficina hoy: ' + r), App.icono('derecha'));
+  }
   function pintar(p, pend) {
     if (vista === 'actividad') { pintarActividad(p); return; }
     var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel.band-cuerpo');
     var recargar = function () { cargar(false); };
-    var botones = (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === 'charla' || a.id === 'reunion'; }).map(function (a) {
-      return h('button.btn', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto);
-    });
-    var g = grupos(p, pend, { alCambiar: recargar, botonesVacio: botones, sinMasTarde: !!App.Agenda, alElegir: elegir });
+    var todo = pestanaPend === 'todo';
+    var g = grupos(p, pend, { alCambiar: recargar, nadaChico: !todo, sinMasTarde: !!App.Agenda, alElegir: elegir });
     ultimoParte = p; ultimoPend = pend || {}; trabajandoEl = g.trabajando;
     itemsLista = g.items; itemsTrab = g.itemsTrabajando;
     trabajaban = Object.keys(App.E.actividad || {});
-    cabEl = cabecera(textoCuenta(g.n));
+    cabEl = cabecera(g.n ? textoCuenta(g.n) : null);
     ancho = der.getBoundingClientRect().width >= ANCHO_DET && !App.movil;
     var it = acomodar();
     var conDet = ancho && !!it, yIzq = 0, vieja = der.querySelector('.band-izq');
@@ -629,10 +657,13 @@ App.Parte = (function () {
     var tjPush = App.Push && App.Push.tarjeta ? App.Push.tarjeta(recargar) : null;
     /* lo que te espera a la izquierda y, al lado, el detalle de lo elegido: se resuelve ahí, sin salir (bandeja-detalle.js);
        sin nada elegido, tu agenda. En lo angosto va una sola columna y el detalle se abre en una hoja (parte.css) */
-    var izq = h('div.band-izq'), agenda = App.Agenda ? App.Agenda.seccion() : null;
-    App.add(izq, primerosPasos(recargar), g.nodos, conDet ? agenda : null, patrones, pie(p), tjPush);
+    var izq = h('div.band-izq'), agenda = App.Agenda ? App.Agenda.seccion({ todo: todo, alPedirTodo: function () { verPestana('todo'); } }) : null;
+    var pestanas = h('div.pend-pestanas', App.elegir({ forma: 'segmento', etiqueta: 'Qué ver', valor: pestanaPend,
+      opciones: [{ valor: 'hoy', titulo: 'Hoy' }, { valor: 'todo', titulo: 'Todo' }], alCambiar: verPestana }));
+    App.add(izq, primerosPasos(recargar), g.nodos, conDet ? agenda : null, patrones, conDet && todo ? lineaActividad(p) : null, tjPush);
     cajaDet = conDet ? cajaDe(it) : null;
-    App.add(cuerpo, h('div.band-dos' + (conDet ? '.con-det' : ''), izq, conDet ? h('aside.band-der.band-det-col', cajaDet) : agenda ? h('aside.band-der', agenda) : null));
+    App.add(cuerpo, pestanas, h('div.band-dos' + (conDet ? '.con-det' : ''), izq, conDet ? h('aside.band-der.band-det-col', cajaDet) : agenda ? h('aside.band-der', agenda) : null),
+      !conDet && todo ? lineaActividad(p) : null);
     if (conDet && yIzq) izq.scrollTop = yIzq;
     if (guardado && cajaDet && cajaDet.isConnected) {
       guardado.ys.forEach(function (x) { if (x[0].isConnected) x[0].scrollTop = x[1]; });
@@ -746,7 +777,7 @@ App.Parte = (function () {
   /* el detalle en una hoja (celular o panel angosto): arriba, cuál es de las que te esperan y «Saltar» a la que sigue */
   function abrirHojaDet(it) {
     if (hojaDet) { pintarHojaDet(it); return; }
-    hojaDet = App.hoja({ titulo: 'Bandeja', ancho: 560, sinPie: true, clase: 'hoja-det', alCerrar: function () {
+    hojaDet = App.hoja({ titulo: 'Pendiente', ancho: 560, sinPie: true, clase: 'hoja-det', alCerrar: function () {
       hojaDet = null; det = null;
       if (fuera) { fuera = false; elegida = null; pegada = null; return; }
       if (!ancho) { elegida = null; pegada = null; }

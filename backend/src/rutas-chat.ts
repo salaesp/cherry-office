@@ -29,6 +29,7 @@ import { enCarpetaTrabajo } from './trabajo.js'
 import type { Oficina } from './oficina.js'
 import { largo, uuidValido } from './validar.js'
 import { lineaAhora } from './hora.js'
+import { TemaCharla } from './tema-charla.js'
 import { txt } from './sqlite.js'
 import { BorrarCharla } from './borrar-charla.js'
 import { instruccionSugerencias, recordarSugerencias, separarSugerencias, sugerenciasDe } from './sugerencias-charla.js'
@@ -255,7 +256,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     try { privadas = d.cuidado?.()?.privadas(act.carpeta) ?? privadas } catch {}
     return [200, {
       sesiones: store.sesiones(act.carpeta, agente).filter((s) => ids.has(s.agente) && !privadas.has(s.sid)).map((s) => ({
-        session: s.sid, agente: s.agente, titulo: recortar(s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
+        // el título que le puso el modelo al tema de «Hablar» (tema-charla.ts), si tiene; si no, lo primero que se dijo
+        session: s.sid, agente: s.agente, titulo: TemaCharla.titulo(store, s.sid) ?? recortar(s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
       })),
     }]
   }

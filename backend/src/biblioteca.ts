@@ -1499,8 +1499,24 @@ export class BibliotecaRouter implements SubRouter {
 
   private entregables(q: Query): Obj {
     const a = this.oficinas.requerirActiva()
+    if (q.todos === '1') return this.entregablesDeTodos(a)
     const { id, dir } = this.carpetaEntregables(q, a)
     return { agente: id, carpeta: `archivos/entregables/${id}`, entregables: recorrerEntregables(dir) }
+  }
+
+  /** Los archivos de las carpetas de todos los agentes (Hecho › Archivos), lo último que se tocó primero. Cada uno lleva
+   *  su `agente` (la carpeta) y la `ruta` dentro de ella, para pedirlo con `entregable`. */
+  private entregablesDeTodos(a: OficinaActiva): Obj {
+    const raiz = a.ruta('archivos/entregables')
+    let carpetas: fs.Dirent[] = []
+    try { carpetas = fs.readdirSync(raiz, { withFileTypes: true }) } catch {}
+    const todos: Obj[] = []
+    for (const c of carpetas) {
+      if (!c.isDirectory() || c.name.startsWith('.') || !Slug.valido(c.name)) continue
+      for (const x of recorrerEntregables(path.join(raiz, c.name))) todos.push({ ...x, agente: c.name })
+    }
+    todos.sort((x, y) => String(y.modificado).localeCompare(String(x.modificado)))
+    return { archivos: todos.slice(0, 300) }
   }
 
   private entregable(q: Query): Obj {
