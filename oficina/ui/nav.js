@@ -207,6 +207,7 @@ App.Nav = (function () {
     var hilo = r.sec === 'equipo' && App.Agente && App.Agente.hiloAbierto && App.Agente.hiloAbierto(r.a);
     return r.sec === 'hablar' || (r.sec === 'equipo' && esHablar(r.a)) || hilo ? 'hablar' : 'equipo';
   }
+  var formaHablar = '';   // '' | 'hilos' | 'solo': lo que lleva la columna del medio en Hablar (hablarTresColumnas)
   function marcarBoton() {
     var boton = botonDe(seccion);
     Object.keys(dom.items || {}).forEach(function (k) {
@@ -217,6 +218,13 @@ App.Nav = (function () {
     var cara = dom.sec && dom.sec.querySelector('.riel-sec-item');
     if (cara) cara.classList.toggle('sel', boton === 'hablar');
     if (App.dom && App.dom.app) App.dom.app.classList.toggle('en-hablar', boton === 'hablar');
+    /* tres columnas: al pasar entre Hablar y Equipo (la misma sección) cambia lo que va en la columna del medio */
+    var tres = hablarTresColumnas(), conHilos = tres && !!(App.Agente && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos());
+    var forma = tres ? (conHilos ? 'hilos' : 'solo') : '';
+    if (App.dom && App.dom.app) {
+      App.dom.app.classList.toggle('hablar-solo', forma === 'solo');
+      if (forma !== formaHablar) { formaHablar = forma; pintarLista(); }
+    }
     var mas = dom.riel && dom.riel.querySelector('.riel-mas');
     if (mas) mas.classList.toggle('sel', !!dom.items[boton] && dom.items[boton].classList.contains('riel-no-movil') && App.angosto());
   }
@@ -285,7 +293,7 @@ App.Nav = (function () {
       if (App.Oficina && App.Oficina.margen) App.Oficina.margen(enSec ? ven.offsetLeft + ven.offsetWidth : 0);
     });
   }
-  window.addEventListener('resize', function () { if (App.dom && App.dom.app) acomodar(); });
+  window.addEventListener('resize', function () { if (App.dom && App.dom.app) { if (seccion) marcarBoton(); acomodar(); } });
 
   /* El panel vacío de una sección (nada elegido todavía). Cierra lo que hubiera con su limpieza de siempre. */
   function vacio() {
@@ -571,8 +579,18 @@ App.Nav = (function () {
 
   /* ---------------- columna de lista ---------------- */
   function lista() { return App.dom.lista; }
+  /* Sin la oficina pixel (tres columnas, dock.css), Hablar no muestra a las personas de Equipo al medio: con «Hablar en
+     hilos», la columna del medio son los hilos (agente.js pintarHilosLista); sin hilos, Hablar no tiene columna del medio
+     (.hablar-solo) y la charla va a lo ancho */
+  function hablarTresColumnas() {
+    return !App.movil && !App.angosto() && !!(App.pixel && !App.pixel.ver()) && seccion === 'equipo' && botonDe(seccion) === 'hablar';
+  }
   function pintarLista() {
     var col = lista(); if (!col) return;
+    if (hablarTresColumnas()) {
+      if (App.Agente && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos()) App.Agente.pintarHilosLista(col); else App.vaciar(col);
+      return;
+    }
     if (seccion === 'bandeja') pintarBandeja(col);
     else if (seccion === 'equipo') pintarEquipo(col);
     else if (seccion === 'archivos') pintarArchivos(col);
