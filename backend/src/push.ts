@@ -181,7 +181,9 @@ export type AvisosSecretaria = { agente: string | null; propuestas: string; sile
   /** las horas del reporte (HH:MM): lo para leer sale a esas horas */
   horas?: string[]
   /** cuántas propuestas suyas suenan por día (0: sin tope); pasado eso esperan a la tanda de lo para leer */
-  tope?: number }
+  tope?: number
+  /** el buen día se ve también en Hablar: su aviso abre la charla (y la isla lleva ahí) */
+  enHablar?: boolean }
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: Uint8Array; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>
 
@@ -313,6 +315,8 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const urgente = e.origen === 'secretaria' && /^secretaria:\d+$/.test(ref)
     const reporte = e.origen === 'secretaria' && /^secretaria:r\d+$/.test(ref)
     const aSuHora = e.origen === 'secretaria' && /^secretaria:[ma]\d+$/.test(ref)
+    // el buen día, con «Buen día también en Hablar» prendido, abre Hablar: ahí está, con sus botones
+    const aHablar = !!sec?.enHablar && e.origen === 'secretaria' && /^secretaria:m\d+$/.test(ref)
     const propuesta = e.origen === 'propuesta' && !!sec?.agente && ag === sec.agente
     if (propuesta && sec?.propuestas === 'reporte') continue   // la ves en el reporte
     if (reporte && sec?.silenciosas.includes(Number(e.id))) continue   // solo de fuentes «Sin aviso»
@@ -326,7 +330,7 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte || aSuHora ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
     out.set(`entrega:${e.id}`, {
       ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), ...(e.origen === 'propuesta' ? { propuesta: true } : {}), titulo: urgente || reporte || aSuHora ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
-      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`,
+      texto: String(e.resumen ?? '').slice(0, 300), url: aHablar ? `${base}/hablar` : `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`,
       // lo urgente de la secretaría sale ya, como un permiso (no espera a que se calme la actividad)
       canal: urgente ? 'necesitan' : clase(e) === 'piden' ? 'entregas' : 'avance', ...(canalPropio ? { canalPropio } : {}),
       // lo que es para leer (no un reporte, que tiene su hora, ni un paso de flujo, que va con su flujo) espera a la tanda
@@ -743,7 +747,7 @@ export class AvisosPush {
       const a = await leer('/api/secretaria/avisos')
       const horas = Array.isArray(a.horas) ? a.horas.filter((h): h is string => minutos(h) !== undefined) : []
       ex.secretaria = { agente: typeof a.agente === 'string' ? a.agente : null, propuestas: typeof a.propuestas === 'string' ? a.propuestas : 'momento',
-        silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [], horas, tope: Number(a.tope) || 0 }
+        silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [], horas, tope: Number(a.tope) || 0, ...(a.enHablar === true ? { enHablar: true } : {}) }
       this.horasLeer = horas.length ? horas : horasLeerDefault
       this.tope = Number(a.tope) || 0
     }

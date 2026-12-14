@@ -73,6 +73,9 @@ export const maxTope = 50
 export type SecretariaCfg = {
   agente: string; activa: boolean; franja?: Franja; reporteVacio: boolean; reporte: ReporteCfg; fuentes: FuenteCfg[]; propuestas?: 'momento' | 'reporte'
   resumen: string | null; antes: boolean; estilo: boolean; estiloDe: FuenteEstilo[]; tope: number; reglas: ReglaSecretaria[]
+  /** El buen día también como mensaje suyo en Hablar (lienzo «Hablar: Clara te escribe con acciones embebidas», paso 1).
+   *  Solo se guarda prendido; apagado de entrada. No cambia nada del resumen: sigue saliendo como entrega en Hecho. */
+  enHablar?: boolean
 }
 export const resumenPorDefecto = '08:30'
 export const topePorDefecto = 5
@@ -188,7 +191,7 @@ export function decodificarSecretaria(v: unknown, o: Oficina, ids: string[]): Se
   }
   return {
     agente, activa: v.activa !== false, ...(franja ? { franja } : {}), reporteVacio: v.reporteVacio === true, reporte, fuentes, ...(v.propuestas === 'reporte' ? { propuestas: 'reporte' as const } : {}),
-    resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas,
+    resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas, ...(v.enHablar === true ? { enHablar: true } : {}),
   }
 }
 
@@ -1764,6 +1767,7 @@ export class SecretariaRouter implements SubRouter {
         estiloDe: b.estiloDe ?? previa?.estiloDe,
         tope: b.tope ?? previa?.tope,
         reglas: b.reglas ?? previa?.reglas,
+        enHablar: b.enHablar ?? previa?.enHablar,
       }
       const cfg = decodificarSecretaria(nueva, act.oficina, this.sec.ids)
       // los chats que se eligen acá quedan elegidos también en Ajustes › Conectores › WhatsApp (se guardan desde ahora)
@@ -1830,7 +1834,7 @@ export class SecretariaRouter implements SubRouter {
       const cfg = this.sec.cfg(act.oficina)
       // horas: las del reporte, que son también las de las tandas de lo para leer en los avisos (push.ts)
       return [200, { agente: cfg?.agente ?? null, propuestas: cfg?.propuestas ?? 'momento', silenciosas: this.sec.store.entregasSilenciosas(act.carpeta),
-        horas: cfg?.activa ? cfg.reporte.horas : [], tope: cfg?.tope ?? 0 }]
+        horas: cfg?.activa ? cfg.reporte.horas : [], tope: cfg?.tope ?? 0, enHablar: !!cfg?.enHablar }]
     }
     if (p === '/api/secretaria/no-urgente') {
       if (method !== 'POST') return no405

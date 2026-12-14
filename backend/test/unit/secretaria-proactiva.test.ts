@@ -24,6 +24,10 @@ describe('configuración proactiva', () => {
     expect(decodificarSecretaria({ ...base, estiloDe: ['whatsapp'] }, o, ['whatsapp']).estiloDe).toEqual(['whatsapp'])
     expect(() => decodificarSecretaria({ ...base, estiloDe: [] }, o, ['whatsapp'])).toThrow(/al menos/)
     expect(() => decodificarSecretaria({ ...base, estiloDe: ['fax'] }, o, ['whatsapp'])).toThrow(/aprende a escribir/)
+    // el buen día en Hablar: apagado de entrada, y solo se guarda prendido
+    expect(decodificarSecretaria(base, o, ['whatsapp']).enHablar).toBeUndefined()
+    expect(decodificarSecretaria({ ...base, enHablar: false }, o, ['whatsapp'])).not.toHaveProperty('enHablar')
+    expect(decodificarSecretaria({ ...base, enHablar: true }, o, ['whatsapp']).enHablar).toBe(true)
     for (const tope of [-1, 51, 2.5, 'x']) expect(() => decodificarSecretaria({ ...base, tope }, o, ['whatsapp'])).toThrow(/por día/)
     for (const reglas of ['x', [{ tipo: 'otra', texto: 'a' }], [{ tipo: 'urgente', texto: '' }], [{ tipo: 'urgente', texto: 'x'.repeat(301) }], Array.from({ length: 31 }, () => ({ tipo: 'callar', texto: 'a' }))]) {
       expect(() => decodificarSecretaria({ ...base, reglas }, o, ['whatsapp'])).toThrow(/regla/i)
@@ -185,5 +189,12 @@ describe('resumen de la mañana', () => {
     expect(sec.avisarAntes(a(10, 0))).toBe(0)
     const est = await llamar(b, 'GET', '/api/secretaria')
     expect(est.obj.config).toMatchObject({ antes: false, resumen: '08:30', tope: 5 })
+    expect(est.obj.config.enHablar).toBeUndefined()
+    // el buen día en Hablar se prende y queda prendido cuando se cambia otra cosa
+    await llamar(b, 'PUT', '/api/secretaria', { enHablar: true })
+    await llamar(b, 'PUT', '/api/secretaria', { tope: 3 })
+    expect((await llamar(b, 'GET', '/api/secretaria')).obj.config).toMatchObject({ enHablar: true, tope: 3, antes: false })
+    await llamar(b, 'PUT', '/api/secretaria', { enHablar: false })
+    expect((await llamar(b, 'GET', '/api/secretaria')).obj.config.enHablar).toBeUndefined()
   })
 })

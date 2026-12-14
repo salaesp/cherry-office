@@ -680,5 +680,5 @@ App.Propuestas = (function () {
   }
 
   return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, ejecutar: ejecutar, reporte: reporte, porQue: porQue,
-    tituloReporte: tituloReporte, tituloSecretaria: tituloSecretaria, esResumen: esResumen, esAntes: esAntes, importacion: importacion, parsearImportacion: parsearImportacion };
+    tituloReporte: tituloReporte, tituloSecretaria: tituloSecretaria, esResumen: esResumen, esAntes: esAntes, parsear: parsear, importacion: importacion, parsearImportacion: parsearImportacion };
 })();

@@ -1084,6 +1084,79 @@
     });
     return caja;
   }
+  /* ---------- el buen día en Hablar (lienzo «Hablar: Clara te escribe con acciones embebidas», paso 1) ----------
+     Con «Buen día también en Hablar» prendido (Ajustes › Secretaría), el resumen de la mañana de hoy se ve en la charla como un
+     mensaje suyo, con botones. NO es un mensaje de la charla: no se guarda en el historial, el modelo no lo lee y no cuenta
+     para el corte de temas. Sale de la entrega, que sigue en Hecho como siempre: «Listo» la marca revisada. Se pone en el
+     orden del tiempo (antes de los temas que siguieron) y se busca de nuevo cada 2 minutos, cuando la charla se pinta. */
+  var buenDia = { dia: '', e: null, t: 0, trayendo: false };
+  function buenDiaPrendido() {
+    var c = App.E && App.E.oficina && App.E.oficina.secretaria;
+    return !!(c && c.enHablar && c.resumen && c.activa !== false);
+  }
+  function buenDiaDeHoy(id) {
+    var hoy = new Date().toDateString();
+    if (!buenDia.trayendo && (buenDia.dia !== hoy || Date.now() - buenDia.t > 120000)) {
+      buenDia.trayendo = true;
+      api.get('/api/entregas', { origen: 'secretaria', limite: 20 }).then(function (r) {
+        var e = (r.entregas || []).filter(function (x) { return App.Propuestas.esResumen(x) && new Date(x.creada).toDateString() === hoy; })[0] || null;
+        var antes = buenDia.dia === hoy ? buenDia.e : null;
+        var cambio = (antes && antes.id) !== (e && e.id) || !!(antes && e && antes.estado !== e.estado);
+        buenDia = { dia: hoy, e: e, t: Date.now(), trayendo: false };
+        if (cambio) repintar(id);
+      }).catch(function () { buenDia.trayendo = false; buenDia.t = Date.now(); });
+    }
+    return buenDia.dia === hoy ? buenDia.e : null;
+  }
+  /* si cambió el ajuste o se marcó vista una entrega (en Hecho, en el celu), se vuelve a buscar y se repinta la charla abierta.
+     Con espera: el ajuste nuevo llega a App.E cuando se recarga la oficina */
+  if (App.on) App.on('escritura', function (d) {
+    if (!d || !/^\/api\/(secretaria$|entregas\/\d+\/revisada)/.test(d.ruta || '')) return;
+    buenDia.t = 0;
+    setTimeout(function () { if (actual && pestana === 'chat') repintar(actual); }, 800);
+  });
+  /* `pedir(texto)`: lo manda a la charla como si lo hubieras escrito (los botones de «Empezá por») */
+  function bloqueBuenDia(a, e, pedir) {
+    var ts = new Date(e.creada).getTime() / 1000, abierta = e.estado === 'sin_revisar';
+    var caja = h('div.tema-previo.buen-dia', separadorTema(ts, 'Buen día'), quienHabla(a));
+    var b = h('div.msg.a.buen-dia-msg', h('div.buen-dia-tit', 'Buen día.'));
+    var r = App.Propuestas.parsear(e.adelanto || '');
+    function md(t) { return App.htmlSeguro(h('div.buen-dia-txt'), App.markdown(t)); }
+    function listo() {
+      if (e.estado !== 'sin_revisar') return Promise.resolve();
+      return api.post('/api/entregas/' + e.id + '/revisada', {}).then(function () {
+        e.estado = 'revisada';
+        if (App.Actividad) App.Actividad.ya();
+      });
+    }
+    if (!r) b.appendChild(md(e.adelanto || e.resumen || ''));
+    else {
+      if (r.resumen.length) b.appendChild(md(r.resumen.join(' ')));
+      var sec = function (k) { return r.secciones.filter(function (x) { return x.clave === k; })[0]; };
+      var emp = sec('empezar'), dia = sec('dia');
+      (emp ? emp.items : []).forEach(function (it) {
+        var fila = h('div.buen-dia-item', md(it));
+        if (abierta) fila.appendChild(h('div.buen-dia-chips', h('button.chip', { type: 'button', onclick: function () {
+          var plano = String(it).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+          if (pedir('Arranquemos por esto del buen día: ' + plano)) listo().catch(function () {});
+        } }, 'Arrancar con esto')));
+        b.appendChild(fila);
+      });
+      if (dia && dia.items.length) {
+        b.appendChild(h('details.buen-dia-dia', h('summary', 'Tu día · ' + dia.items.length + (dia.items.length === 1 ? ' cosa' : ' cosas')),
+          App.htmlSeguro(h('div.buen-dia-txt'), App.markdown(dia.items.map(function (x) { return '- ' + x; }).join('\n')))));
+      }
+    }
+    caja.appendChild(b);
+    var pie = h('div.buen-dia-chips.buen-dia-pie', h('button.chip', { type: 'button', onclick: function () { App.Nav.ir('#/hecho/' + e.id); } }, 'Ver completo'));
+    if (abierta) pie.appendChild(h('button.chip', { type: 'button', onclick: function (ev) {
+      ev.currentTarget.disabled = true;
+      listo().then(function () { repintar(a.id); }).catch(function (err) { App.aviso(err.message || 'No pude marcarlo.', true); repintar(a.id); });
+    } }, 'Listo'));
+    else pie.appendChild(h('span.buen-dia-nota', 'Ya lo viste'));
+    caja.appendChild(pie);
+    return caja;
+  }
   /* el título de la charla abierta es un botón: abre el menú con «Nueva charla» y las últimas charlas
      (bocetos/nueva-charla.html, B). Igual en la compu y en el celular. */
   function tituloMenu(a) {
@@ -1354,14 +1427,19 @@
         conservar = cuerpo.scrollHeight - cuerpo.scrollTop;
         render();
       } }, 'Ver lo anterior')));
-      pv.lista.forEach(function (s) { lista.appendChild(bloquePrevia(a, s)); });
+      /* el buen día de hoy, en su lugar en el tiempo: antes del primer tema que se movió después */
+      var bd = hablar && buenDiaPrendido() ? buenDiaDeHoy(a.id) : null, bdTs = bd ? new Date(bd.creada).getTime() / 1000 : 0, bdPuesto = false;
+      var ponerBuenDia = function () { if (bd && !bdPuesto) { bdPuesto = true; lista.appendChild(bloqueBuenDia(a, bd, pedirDesdeAviso)); } };
+      pv.lista.forEach(function (s) { if (bd && (s.ts || 0) > bdTs) ponerBuenDia(); lista.appendChild(bloquePrevia(a, s)); });
+      if (bd && msgs.length && (ultimoMovimiento(a.id) || 0) > bdTs) ponerBuenDia();
       if (hablar && msgs.length) {
         var tit = temaTitulo[sesiones[a.id]] || (App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : '');
         if (!tit || tit === 'Nueva charla') { var pri = msgs.filter(function (m) { return m.r === 'u'; })[0]; tit = pri ? App.Adjuntos.separar(pri.t).texto : ''; }
         lista.appendChild(separadorTema(ultimoMovimiento(a.id) || Date.now() / 1000, tit));
       }
-      sug.classList.toggle('al-centro', !msgs.length && !pv.lista.length);
-      if (!msgs.length && !pv.lista.length) {
+      /* con el buen día en la charla, no está vacía: sin la presentación ni los botones de arranque (se mezclaban con los suyos) */
+      sug.classList.toggle('al-centro', !msgs.length && !pv.lista.length && !bd);
+      if (!msgs.length && !pv.lista.length && !bd) {
         var esSec = App.secretaria && App.secretaria() && App.secretaria().id === a.id;
         /* la cara y el nombre ya están en la cabecera: acá no se repiten. La secretaría dice qué se le puede pedir
            (docs/plan-secretaria-creadora.md) */
@@ -1391,6 +1469,7 @@
           if (m.tarjetas && m.tarjetas.length) App.add(lista, tarjetasEl(m.tarjetas, a.id, true));
         }
       });
+      ponerBuenDia();
       if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id, true));
       pintarEsperas(a.id);
       /* las opciones para elegir de una respuesta (```opciones) y lo que mande una página: van a esta charla */
@@ -1474,6 +1553,12 @@
       revisarBajar();
     }
 
+    /* lo que manda un botón de un aviso (el buen día): como si lo hubieras escrito. false si había algo escrito sin mandar */
+    function pedirDesdeAviso(t) {
+      if (txt.value.trim() || adj.hay()) { App.aviso('Tenés algo escrito sin mandar: mandalo o borralo primero.'); return false; }
+      txt.value = t; mandar();
+      return true;
+    }
     var leyendo = false;
     function mandar() {
       var t = txt.value.trim();

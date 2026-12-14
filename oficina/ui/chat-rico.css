@@ -158,3 +158,16 @@ details.pasos .pasos-lista { margin: 4px 0 2px 10px; padding-left: 12px; border-
 .md-opcion:disabled { cursor: default; color: var(--tenue); border-color: var(--linea); }
 .md-opcion.elegida { color: var(--texto); border-color: var(--burbuja-yo); background: color-mix(in srgb, var(--burbuja-yo) 12%, var(--panel)); }
 .md-opciones-nota { font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
+
+/* el buen día en Hablar (agente.js, bloqueBuenDia): un mensaje de la secretaría que no es de la charla, con sus botones */
+.buen-dia-msg { max-width: 88%; }
+.buen-dia-tit { font-weight: 600; margin-bottom: 2px; }
+.buen-dia-txt > :first-child { margin-top: 0; }
+.buen-dia-txt > :last-child { margin-bottom: 0; }
+.buen-dia-item { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--linea-fuerte); }
+.buen-dia-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.buen-dia-pie { margin-top: 0; align-items: center; }
+details.buen-dia-dia { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--linea-fuerte); }
+details.buen-dia-dia > summary { cursor: pointer; color: var(--suave); font-size: calc(13px + var(--mas-letra)); min-height: 32px; display: flex; align-items: center; }
+details.buen-dia-dia[open] > summary { margin-bottom: 4px; }
+.buen-dia-nota { font-size: calc(12px + var(--mas-letra)); color: var(--tenue); padding: 0 6px; }

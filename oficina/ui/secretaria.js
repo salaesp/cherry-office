@@ -193,7 +193,12 @@
             alCambiar: function (v) { guardar({ propuestas: v }, v === 'reporte' ? 'Las propuestas te llegan con el reporte.' : 'Cada propuesta te avisa cuando llega.'); } }))]));
 
       /* lo que hace por su cuenta (docs/plan-proactiva.md): resumen de la mañana, aviso de antes, forma de escribir, tope y reglas */
-      App.add(caja, A.grupo('Por su cuenta', [renglonResumen(cfg),
+      /* el buen día también como mensaje suyo en Hablar (lienzo «Hablar: Clara te escribe…», paso 1): apagado de entrada; sin
+         resumen de la mañana no hay qué mostrar, así que no aparece */
+      var quien = (datos.agente && datos.agente.nombre) || 'la secretaría';
+      var enHablar = cfg.resumen ? App.ajuste('Buen día también en Hablar', cfg.enHablar ? 'Te lo escribe ' + quien + ' en la charla, con botones; sigue también en Hecho' : 'Solo en Hecho',
+        App.interruptor(!!cfg.enHablar, function (si) { guardar({ enHablar: si }, si ? 'El buen día te llega también en Hablar.' : 'El buen día queda solo en Hecho.'); }, 'Buen día también en Hablar')) : null;
+      App.add(caja, A.grupo('Por su cuenta', [renglonResumen(cfg), enHablar,
         App.ajuste('Aviso antes de cada evento', cfg.antes !== false ? 'Una hora antes, lo que conviene llevar o saber' : 'Sin aviso',
           App.interruptor(cfg.antes !== false, function (si) { guardar({ antes: si }, si ? 'Te avisa una hora antes de cada evento con gente o con lugar.' : 'Ya no te avisa antes de los eventos.'); }, 'Aviso antes de cada evento')),
         App.ajuste('Tu forma de escribir', cfg.estilo !== false ? 'Las respuestas que te deja salen escritas como escribís vos' : 'Las respuestas salen neutras',

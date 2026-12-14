@@ -544,6 +544,23 @@ describe('push', () => {
     const r = await recibidos()
     expect(r.map((m) => m.titulo)).toEqual(['Resumen de la mañana', 'A las 10:30: Dentista'])
     expect(r.every((m) => m.canalPropio === 'sec_reporte' && !m.paraLeer)).toBe(true)
+    expect(r.every((m) => m.url === '/?movil=1#/bandeja/hoy')).toBe(true)
+    fin()
+  })
+
+  test('con «Buen día también en Hablar», el aviso del buen día abre Hablar (el aviso de antes no)', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    o.ahora = new Date(2026, 11, 11, 8, 40).getTime()
+    await listo
+    await push.mirar()
+    o.entregas = [
+      { id: 80, estado: 'sin_revisar', agente: 'clara', titulo: 'Resumen de la mañana', resumen: 'r', ref: 'secretaria:m4', origen: 'secretaria' },
+      { id: 81, estado: 'sin_revisar', agente: 'clara', titulo: 'A las 10:30: Dentista', resumen: 'r', ref: 'secretaria:a17000000000', origen: 'secretaria' },
+    ]
+    o.act = { avisos: [], permisos: [], entregasSinRevisar: 2, entregasPiden: 0, agente: 'clara', enHablar: true }
+    await push.mirar()
+    const r = await recibidos()
+    expect(r.map((m) => [m.titulo, m.url])).toEqual([['Resumen de la mañana', '/?movil=1#/hablar'], ['A las 10:30: Dentista', '/?movil=1#/bandeja/hoy']])
     fin()
   })
 
