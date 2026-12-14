@@ -111,13 +111,28 @@
   /* `op.vista`: lo que se dibuja, si no es el código mismo (una página de la oficina empaquetada con su CSS e imágenes) */
   function verArtefacto(op) {
     var tipo = op.tipo, codigo = op.codigo || '', vista = op.vista || codigo;
+    var charla = tipo === 'html' ? charlaDe(op.desde) : null;   // la charla donde llegó: ahí va lo que la página mande
     var hj = App.visor({ titulo: op.titulo || tituloDe(tipo, codigo), ancho: 1040, alto: '90vh' });
     hj.el.classList.add('hoja-artefacto');
-    var verCodigo = false;
+    var verCodigo = false, marco = null;
     function pintar() {
       App.vaciar(hj.cuerpo);
-      hj.cuerpo.appendChild(verCodigo ? h('pre.artefacto-codigo', codigo) : iframe(tipo, vista));
+      marco = verCodigo ? null : iframe(tipo, vista);
+      hj.cuerpo.appendChild(marco || h('pre.artefacto-codigo', codigo));
       alternar.textContent = verCodigo ? 'Ver vista' : 'Ver código';
+    }
+    /* La página puede mandar UNA cosa de vuelta: un texto a la charla, con
+       parent.postMessage({ oficina: 'responder', texto: '…' }, '*'). Nada más llega a la app; al mandarlo, se cierra. */
+    if (charla) {
+      var alMensaje = function (e) {
+        if (!hj.el.isConnected) { window.removeEventListener('message', alMensaje); return; }
+        if (!marco || e.source !== marco.contentWindow) return;
+        var d = e.data;
+        if (!d || typeof d !== 'object' || d.oficina !== 'responder' || typeof d.texto !== 'string') return;
+        window.removeEventListener('message', alMensaje);
+        if (responder(charla, d.texto)) hj.cerrar();
+      };
+      window.addEventListener('message', alMensaje);
     }
     var alternar = h('button.btn', { onclick: function () { verCodigo = !verCodigo; pintar(); } });
     /* a la vista: ver el código, descargar y cerrar; recargar, copiar y abrir con otra app, en «⋯» */
@@ -212,6 +227,7 @@
     caja.dataset.listo = '1';
     var pre = caja.querySelector('pre'), codigo = pre ? pre.textContent : '';
     var lang = caja.dataset.lang || '', tipo = tipoDeBloque(lang, codigo);
+    if (LENGUAJES_OPCIONES[lang] && hidratarOpciones(caja, codigo)) return;
     var cab = h('div.md-codigo-cab', h('span.md-codigo-lang', lang || 'código'),
       h('button.md-codigo-btn', { type: 'button', onclick: function () { copiar(codigo); } }, 'Copiar'));
     caja.insertBefore(cab, pre);
@@ -224,12 +240,97 @@
     if (tipo === 'svg') { var src = svgComoImagen(codigo); if (src) previa = h('img.artefacto-previa', { src: src, alt: titulo }); }
     var verCod = h('button.md-codigo-btn', { type: 'button', onclick: function () { pre.hidden = !pre.hidden; verCod.textContent = pre.hidden ? 'Código' : 'Ocultar código'; } }, 'Código');
     cab.insertBefore(verCod, cab.lastChild);
-    var tarjeta = h('div.artefacto-tarjeta', { onclick: function () { verArtefacto({ tipo: tipo, codigo: codigo }); } },
+    var tarjeta = h('div.artefacto-tarjeta', { onclick: function () { verArtefacto({ tipo: tipo, codigo: codigo, desde: tarjeta }); } },
       previa || h('div.artefacto-icono', tipo === 'html' ? '</>' : tipo === 'svg' ? '◆' : '⇄'),
       h('div.artefacto-txt', h('div.artefacto-titulo', titulo),
         h('div.artefacto-sub', tipo === 'html' ? 'Página HTML · clic para verla' : tipo === 'svg' ? 'Gráfico SVG · clic para agrandar' : 'Diagrama · clic para verlo')),
       h('button.btn.chico', { type: 'button' }, App.icono('abrir'), 'Ver'));
     caja.insertBefore(tarjeta, pre);
+  }
+
+  /* ---------------- contestar desde la respuesta ----------------
+     Un bloque ```opciones (una opción por renglón) se ve como botones dentro de la respuesta: tocar uno lo manda a la charla
+     como si lo hubieras escrito, y queda «Elegiste …». La charla se sabe por la lista donde está (data-agente / data-sesion,
+     los pone agente.js); fuera de una charla, o en un tema anterior, no se puede contestar. */
+  var LENGUAJES_OPCIONES = { opciones: 1, elegir: 1 };
+  function charlaDe(el) {
+    var c = el && el.closest ? el.closest('.chat[data-agente]') : null;
+    if (!c || !c.dataset.sesion || el.closest('.tema-previo')) return null;
+    return { agente: c.dataset.agente, sesion: c.dataset.sesion };
+  }
+  function responder(charla, texto) {
+    texto = String(texto || '').trim().slice(0, 2000);
+    if (!texto) return false;
+    if (!charla || !App.Agente || !App.Agente.enviarEn) { App.aviso('Esto se contesta desde la charla donde llegó.', true); return false; }
+    App.Agente.enviarEn(charla.agente, charla.sesion, texto);
+    return true;
+  }
+  function hidratarOpciones(caja, codigo) {
+    var ops = codigo.split('\n').map(function (l) { return l.replace(/^\s*(?:[-*•]|\d{1,2}[.)])\s+/, '').trim().slice(0, 160); })
+      .filter(Boolean).slice(0, 8);
+    if (!ops.length) return false;
+    var cont = h('div.md-opciones', { role: 'group', 'aria-label': 'Opciones para elegir' });
+    ops.forEach(function (o) {
+      cont.appendChild(h('button.md-opcion', { type: 'button', onclick: function () {
+        if (cont.classList.contains('cerradas')) return;
+        if (responder(charlaDe(cont), o)) marcarElegida(cont, o);
+      } }, o));
+    });
+    caja.replaceWith(cont);
+    return true;
+  }
+  /* `texto`: lo que contestaste después (si es una de las opciones, queda marcada y dice «Elegiste …») */
+  function marcarElegida(cont, texto) {
+    cont.classList.add('cerradas');
+    var hubo = false;
+    Array.prototype.forEach.call(cont.querySelectorAll('.md-opcion'), function (b) {
+      b.disabled = true;
+      var es = !!texto && b.textContent === texto;
+      b.classList.toggle('elegida', es);
+      if (es) hubo = true;
+    });
+    var nota = cont.querySelector('.md-opciones-nota');
+    if (nota) nota.remove();
+    if (hubo) cont.appendChild(h('div.md-opciones-nota', 'Elegiste ' + texto));
+  }
+  /* después de pintar una charla: las opciones que ya tienen algo escrito después quedan cerradas */
+  function marcarOpciones(lista) {
+    Array.prototype.forEach.call(lista.querySelectorAll('.md-opciones'), function (cont) {
+      var b = cont.closest('.msg'), sig = b ? b.nextElementSibling : null;
+      while (sig && !sig.classList.contains('msg')) sig = sig.nextElementSibling;
+      if (sig) marcarElegida(cont, sig.classList.contains('u') ? (sig.dataset.texto || sig.textContent || '').trim() : null);
+      else if (cont.closest('.tema-previo')) marcarElegida(cont, null);
+    });
+  }
+
+  /* imágenes seguidas (cada una sola en su renglón) se juntan en una tira, con el texto alternativo como leyenda */
+  function soloImagenes(p) {
+    if (!p || p.tagName !== 'P') return false;
+    var hay = false;
+    for (var n = p.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) { if (n.nodeValue.trim()) return false; continue; }
+      if (n.tagName === 'BR') continue;
+      if (n.tagName === 'IMG' && n.classList.contains('md-img')) { hay = true; continue; }
+      return false;
+    }
+    return hay;
+  }
+  function agruparImagenes(el) {
+    Array.prototype.forEach.call(el.querySelectorAll('p'), function (p) {
+      if (!p.parentNode || !soloImagenes(p)) return;
+      var ps = [p], sig = p.nextElementSibling;
+      while (soloImagenes(sig)) { ps.push(sig); sig = sig.nextElementSibling; }
+      var imgs = [];
+      ps.forEach(function (x) { Array.prototype.push.apply(imgs, x.querySelectorAll('img.md-img')); });
+      if (imgs.length < 2) return;
+      var gal = h('div.md-galeria.n' + Math.min(imgs.length, 4));
+      imgs.forEach(function (img) {
+        var alt = img.getAttribute('alt') || '';
+        gal.appendChild(h('figure', img, alt ? h('figcaption', alt) : null));
+      });
+      p.replaceWith(gal);
+      ps.slice(1).forEach(function (x) { x.remove(); });
+    });
   }
 
   function hidratarImagen(img) {
@@ -296,6 +397,7 @@
   }
 
   function hidratar(el) {
+    agruparImagenes(el);
     Array.prototype.forEach.call(el.querySelectorAll('.md-codigo'), hidratarCodigo);
     Array.prototype.forEach.call(el.querySelectorAll('img.md-img'), hidratarImagen);
     Array.prototype.forEach.call(el.querySelectorAll('code'), hidratarRuta);
@@ -468,6 +570,7 @@
 
   App.ChatRico = {
     hidratar: hidratar, relOficina: relOficina, verArtefacto: verArtefacto, verImagen: verImagen, abrirArchivo: abrirArchivo, vistaPrevia: vistaPrevia,
-    pasosPlegados: pasosPlegados, tarjetasArchivos: tarjetasArchivos, burbujaVivo: burbujaVivo, actualizarVivo: actualizarVivo, pasoEnCurso: pasoEnCurso, documento: documento
+    pasosPlegados: pasosPlegados, tarjetasArchivos: tarjetasArchivos, burbujaVivo: burbujaVivo, actualizarVivo: actualizarVivo, pasoEnCurso: pasoEnCurso, documento: documento,
+    cargarImagen: cargarImagen, marcarOpciones: marcarOpciones
   };
 })();

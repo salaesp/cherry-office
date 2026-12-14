@@ -267,7 +267,7 @@
     seguirVivo(id);
     var aca = function () { return sesiones[id] === m.sesion; };   // ¿sigue abierta la charla que mandó esto?
     var antes = aca() ? (chats[id] || []).length : 0;
-    if (aca()) { delete siguientes[id]; (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres }); }
+    if (aca()) { delete siguientes[id]; (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres, fotos: App.Adjuntos.fotosLeidas(m.archivos) }); }
     // la charla entra a la lista ya, no cuando responda: si te vas a otra antes, sigue ahí
     if (App.Nav && App.Nav.anotarCharla) { App.Nav.anotarCharla(id, m.sesion, m.t); if (actual === id) repintarLado('charlas'); }
     repintar(id);
@@ -1013,6 +1013,22 @@
     }
     return null;
   }
+  /* tu mensaje: las fotos arriba y grandes, después el texto (o la nota de voz) y los demás archivos. Los archivos son los
+     guardados en el historial (bloque al final del texto) o, recién mandado, los que leyó el campo (m.fotos, m.adj) */
+  function burbujaTuya(m) {
+    var sp = App.Adjuntos.separar(m.t), vz = App.Grabadora.partir(sp.texto);
+    var fotos = m.fotos || [];
+    var items = sp.rutas.length ? sp.rutas.map(function (r) { return { nombre: r.split('/').pop(), ruta: r }; })
+      : fotos.concat((m.adj || []).filter(function (n) { return !fotos.some(function (f) { return f.nombre === n; }); })
+        .map(function (n) { return { nombre: n }; }));
+    var g = App.Adjuntos.galeria(items);
+    var b = h('div.msg.u' + (g.fotos ? '.con-fotos' : ''), g.fotos,
+      vz.voz ? h('div.voz-chip', App.Grabadora.icono(), 'Nota de voz') : null,
+      vz.voz ? h('div', vz.texto) : (sp.texto ? (g.fotos ? h('div.msg-u-txt', sp.texto) : sp.texto) : null), g.otros);
+    b.dataset.texto = sp.texto;
+    return b;
+  }
+
   /* una charla anterior entera, para leer: el separador, lo tuyo y lo de ella (sin tarjetas: esas viven en su charla) */
   function bloquePrevia(a, s) {
     var msgs = msgsPrevia(a.id, s.session);
@@ -1021,9 +1037,7 @@
     var antes = null;
     msgs.forEach(function (m) {
       if (m.r === 'u') {
-        var sp = App.Adjuntos.separar(m.t), vz = App.Grabadora.partir(sp.texto);
-        caja.appendChild(h('div.msg.u', vz.voz ? h('div.voz-chip', App.Grabadora.icono(), 'Nota de voz') : null, vz.voz ? h('div', vz.texto) : sp.texto,
-          sp.rutas.length ? App.Adjuntos.chips(sp.rutas) : null));
+        caja.appendChild(burbujaTuya(m));
       } else {
         if (antes !== 'a') caja.appendChild(quienHabla(a));
         caja.appendChild(App.htmlSeguro(h('div.msg.a' + (m.e ? '.e' : '')), App.markdown(m.t)));
@@ -1325,12 +1339,7 @@
         if (conQuien && m.r !== 'u' && previo !== 'a') lista.appendChild(quienHabla(a));
         previo = m.r === 'u' ? 'u' : 'a';
         if (m.r === 'u') {
-          // los archivos que le pasaste: los recién mandados (m.adj, nombres) o los guardados en el historial (bloque al final)
-          var sp = App.Adjuntos.separar(m.t);
-          var chipsAdj = sp.rutas.length ? App.Adjuntos.chips(sp.rutas)
-            : (m.adj && m.adj.length ? h('div.adjuntos', m.adj.map(function (n) { return h('div.adjunto', App.icono('clip'), h('span', n)); })) : null);
-          var vz = App.Grabadora.partir(sp.texto);
-          lista.appendChild(h('div.msg.u', vz.voz ? h('div.voz-chip', App.Grabadora.icono(), 'Nota de voz') : null, vz.voz ? h('div', vz.texto) : sp.texto, chipsAdj)).dataset.texto = sp.texto;
+          lista.appendChild(burbujaTuya(m));
         }
         else {
           var plegados = m.pasos ? App.ChatRico.pasosPlegados(m.pasos) : null;
@@ -1346,6 +1355,9 @@
       });
       if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id, true));
       pintarEsperas(a.id);
+      /* las opciones para elegir de una respuesta (```opciones) y lo que mande una página: van a esta charla */
+      lista.dataset.agente = a.id; lista.dataset.sesion = sesiones[a.id] || '';
+      App.ChatRico.marcarOpciones(lista);
       /* cada 3 s mira las tarjetas vivas, pero repinta la charla entera solo si cambiaron (si no, parpadeaba). Si no hay
          vivas pero la charla se va a leer pronto para la memoria, cada 20 s: así «Para recordar» aparece sin volver a entrar */
       var armarSondeo = function () {
