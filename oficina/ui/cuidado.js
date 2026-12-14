@@ -26,26 +26,35 @@ App.Cuidado = (function () {
   }
   function hora(ms) { var d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
   var COMO = { bien: 'Bien', masomenos: 'Más o menos', mal: 'No muy bien' };
+  /* qué pedía lo que pareció una estafa (estafa.ts): nunca llega el texto, solo el motivo */
+  var MOTIVO = { familia: 'Pide plata diciendo ser de la familia, con un número nuevo', codigo: 'Pide que pase un código',
+    banco: 'Dice ser del banco o de un organismo y pide datos', premio: 'Dice que ganó un premio y pide datos o plata', apuro: 'Pide plata con apuro' };
+  function alertasHoy(r) {
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    return (r.alertas || []).filter(function (a) { return a.cuando >= hoy.getTime() || !a.visto; });
+  }
   function minutos(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : 0; }
   function ahoraMin() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
 
   /* cómo viene el día, en una línea: para la fila de la Bandeja */
   function resumen(r) {
     var c = r.config, d = r.hoy, partes = [];
+    if (alertasHoy(r).length) partes.push('Ojo: algo que parece una estafa');
     if (d.senal) partes.push('Dio señales a las ' + hora(d.senal) + (d.como ? ' · «' + COMO[d.como.valor] + '»' : ''));
     else if (c.manana.activa && ahoraMin() >= minutos(c.manana.hora)) partes.push('Todavía no dio señales');
     var debidos = c.remedios.filter(function (x) { return ahoraMin() >= minutos(x.hora); });
     if (debidos.length) partes.push('Remedios: ' + debidos.filter(function (x) { return (d.remedios[x.id] || {}).estado === 'tomado'; }).length + ' de ' + debidos.length);
     return partes.join(' · ') || 'Cómo viene su día';
   }
-  /* la fila al pie de la Bandeja (parte.js pie): solo si el cuidado está prendido; la bajada se llena cuando llega */
+  /* la fila arriba de Pendiente (parte.js): solo si el cuidado está prendido; la bajada se llena cuando llega */
   function fila() {
     if (estado && !activo()) return null;
     var sub = h('span', estado ? resumen(estado) : 'Cómo viene su día');
     var el = App.fila({ cmp: true, marca: 'personas', titulo: persona() + ' hoy', sub: sub, alTocar: abrir });
-    if (!estado) { el.hidden = true; traer().then(function (r) { if (r.config.activo) { el.hidden = false; el.querySelector('.fila-tit').textContent = persona() + ' hoy'; sub.textContent = resumen(r); } }).catch(function () {}); }
+    var caja = App.caja([el], 'cui-pend');
+    if (!estado) { caja.hidden = true; traer().then(function (r) { if (r.config.activo) { caja.hidden = false; el.querySelector('.fila-tit').textContent = persona() + ' hoy'; sub.textContent = resumen(r); } }).catch(function () {}); }
     else traer().then(function (r) { sub.textContent = resumen(r); }).catch(function () {});
-    return el;
+    return caja;
   }
 
   /* ---------------- «Marta hoy» ---------------- */
@@ -53,12 +62,18 @@ App.Cuidado = (function () {
   function pintarHoy(cuerpo, pie, hj, r) {
     App.vaciar(cuerpo);
     var c = r.config, d = r.hoy, filas = [];
-    var pendiente = !d.hablo && (d.avisados || []).some(function (k) { return /^(manana|mal|remedio):/.test(k); });
+    var pendiente = !d.hablo && ((d.avisados || []).some(function (k) { return /^(manana|mal|remedio):/.test(k); }) || alertasHoy(r).length > 0);
     var acciones = h('div.cui-acciones',
       c.telefono ? h('a.btn.primario', { href: 'tel:' + c.telefono.replace(/[^\d+]/g, '') }, App.icono('telefono'), 'Llamarla') : null,
       h('button.btn' + (c.telefono ? '' : '.primario'), { type: 'button', onclick: function () { mandar(hj); } }, App.icono('camara'), 'Mandarle algo'),
       pendiente ? h('button.btn', { type: 'button', onclick: function (e) { hable(e.currentTarget, cuerpo, pie, hj); } }, 'Ya hablé con ella') : null);
     App.add(cuerpo, acciones);
+
+    alertasHoy(r).forEach(function (a) {
+      filas.push(filaHoy({ marca: 'alerta', tono: 'error', titulo: a.origen === 'whatsapp' ? 'Le llegó un mensaje que parece una estafa' : 'Contó algo que parece una estafa',
+        sub: (a.quien ? a.quien + ' · ' : '') + MOTIVO[a.motivo] + ' · ' + hora(a.cuando),
+        estado: a.visto ? null : App.estado('te_espera', { texto: 'No lo vio' }) }));
+    });
 
     if (d.senal) filas.push(filaHoy({ marca: 'ok', tono: 'ok', titulo: 'Dio señales', sub: 'A las ' + hora(d.senal) + (d.como ? ' · «' + COMO[d.como.valor] + '»' : ''),
       estado: d.como && d.como.valor === 'mal' ? App.estado('te_espera', { texto: 'No muy bien' }) : null }));
@@ -225,8 +240,14 @@ App.Cuidado = (function () {
       h('div.ayuda', 'A su hora le pregunta «¿Ya tomaste…?». Escribilo como lo dirías: «la pastilla de la presión».')], { cuenta: remedios.length ? String(remedios.length) : null }));
 
     var palabra = campoTexto('', c.palabra ? 'Guardada (escribí otra para cambiarla)' : 'Una que sepan solo ustedes', function (v) { if (v) guardar({ palabra: v }, true); }, { tipo: 'password' });
-    App.add(resto, App.seccion('Palabra de la familia', [h('div.aj-filas', App.ajuste('La palabra', 'Si alguien le pide plata diciendo ser de la familia, ' + secretaria() + ' le dice que se la pregunte.', palabra)),
-      h('div.ayuda', 'Contásela a ' + (c.persona || 'ella') + ' en persona. ' + mayuscula(secretaria()) + ' no la sabe ni la dice.')]));
+    var conectado = (estado && estado.whatsapp) === 'conectado';
+    var swWA = App.interruptor(c.revisarWhatsApp, function (si) { guardar({ revisarWhatsApp: si }, true); }, 'Revisar sus WhatsApp');
+    App.add(resto, App.seccion('Estafas', [h('div.aj-filas',
+      App.ajuste('Revisar sus WhatsApp', conectado
+        ? 'Si un mensaje que le llega pide plata, códigos o datos, se lo dice en su pantalla y te avisa. No se guarda lo que dice.'
+        : 'Para esto, el WhatsApp de ' + (c.persona || 'ella') + ' tiene que estar conectado (Ajustes › Conectores › WhatsApp).', swWA),
+      App.ajuste('La palabra de la familia', 'Si alguien le pide plata diciendo ser de la familia, le dice que se la pregunte.', palabra)),
+      h('div.ayuda', 'Lo que le cuenta a ' + secretaria() + ' también se mira. La palabra contásela a ' + (c.persona || 'ella') + ' en persona: ' + secretaria() + ' no la sabe ni la dice.')]));
 
     var codigo = campoTexto('', c.codigo ? 'Guardado (escribí otro para cambiarlo)' : '4 a 6 números', function (v) { if (v) guardar({ codigo: v }, true); }, { tipo: 'password', modo: 'numeric', max: 6 });
     var swSalir = App.interruptor(c.salirConCodigo, function (si) {

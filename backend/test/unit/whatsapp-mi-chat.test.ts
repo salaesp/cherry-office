@@ -10,6 +10,7 @@ import { whatsappDe, type ProcesoCaptura } from '../../src/whatsapp.js'
 import { MiChat, prefijoMiChat, type ACaptura, type DeCaptura } from '../../src/whatsapp-mapeo.js'
 import { aWhatsApp, accionesAviso, leerConfig, miChatDe, quiereAviso, textoAviso } from '../../src/whatsapp-mi-chat.js'
 import { configMiChatPorDefecto } from '../../src/whatsapp.js'
+import { cuidadoDe } from '../../src/cuidado.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -218,5 +219,26 @@ describe('rutas y charla', () => {
     const t = c.enviados()[0]!
     expect(t).toContain('*Resumen del día*')
     expect(t).toContain('Martin: Propuesta Acme')
+  })
+})
+
+describe('cuidado: WhatsApp que parece una estafa', () => {
+  test('con «Revisar sus WhatsApp» prendido, la captura avisa el motivo (sin texto); de alguien de la agenda, «apuro» no alcanza', async () => {
+    const { b, c } = await preparar()
+    await esperar(() => !!cuidadoDe(b.servicios)?.whatsapp, 4)
+    await llamar(b, 'PUT', '/api/cuidado', { activo: true, persona: 'Marta', tutor: 'Laura', manana: { activa: false } })
+    expect(c.recibidos.filter((m) => m.tipo === 'estafas').at(-1)).toEqual({ tipo: 'estafas', activo: false })
+    await llamar(b, 'PUT', '/api/cuidado', { revisarWhatsApp: true })
+    expect(c.recibidos.filter((m) => m.tipo === 'estafas').at(-1)).toEqual({ tipo: 'estafas', activo: true })
+    c.emitir({ tipo: 'chats', chats: [{ jid: MAMA, grupo: false, agenda: 'Sofi' }] })
+    c.emitir({ tipo: 'sospecha', chat: MAMA, motivo: 'apuro', aunConocido: false, ts: ahora() })
+    c.emitir({ tipo: 'sospecha', chat: '5491166667777@s.whatsapp.net', motivo: 'familia', aunConocido: false, ts: ahora(), nombre: 'Nico' })
+    const fam = (await llamar(b, 'GET', '/api/cuidado')).obj
+    expect(fam.alertas).toHaveLength(1)
+    expect(fam.alertas[0]).toMatchObject({ origen: 'whatsapp', motivo: 'familia', quien: '+5491166667777 («Nico»)' })
+    const s = (await llamar(b, 'GET', '/api/cuidado/simple')).obj
+    expect(s.tarjetas[0]).toMatchObject({ tipo: 'alerta', rotulo: 'Mensaje de +5491166667777 («Nico»)' })
+    await llamar(b, 'PUT', '/api/cuidado', { revisarWhatsApp: false })
+    expect(c.recibidos.filter((m) => m.tipo === 'estafas').at(-1)).toEqual({ tipo: 'estafas', activo: false })
   })
 })

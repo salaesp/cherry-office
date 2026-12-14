@@ -1,6 +1,7 @@
 // WhatsApp, lógica pura (docs/plan-secretaria.md, «Fuente WhatsApp»): ids, filtros y mapeo de los mensajes de Baileys
 // al formato de la oficina. Sin red ni Baileys: lo usan la captura (proceso hijo) y el módulo `whatsapp.ts`.
 // Viene del spike (`tools/whatsapp-spike/mapeo.mjs`), probado con un WhatsApp real.
+import type { MotivoEstafa } from './estafa.js'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 
 /** Un mensaje guardado de un chat elegido. `de` = JID de quien lo mandó (en un chat individual, el del chat). */
@@ -354,6 +355,9 @@ export type DeCaptura =
   | { tipo: 'mi_chat'; m: MensajeMiChat }
   /** Cómo terminó un `a_mi_chat`. */
   | { tipo: 'enviado'; ref: number; ok: boolean; error?: string }
+  /** Un mensaje que parece una estafa (estafa.ts, con «Revisar sus WhatsApp» del cuidado prendido). Sin el texto: el chat,
+   *  el nombre que puso quien escribe, el motivo y si vale aunque sea alguien de la agenda (`aunConocido`). */
+  | { tipo: 'sospecha'; chat: string; motivo: MotivoEstafa; aunConocido: boolean; ts: number; nombre?: string }
   | { tipo: 'cerrada' }
   | { tipo: 'error'; texto: string }
 
@@ -368,6 +372,8 @@ export type ACaptura =
   /** Escribir en el chat propio de la persona. NO lleva destino: la captura lo saca de su propia sesión, así que no hay forma
    *  de pedirle que le escriba a otro número. */
   | { tipo: 'a_mi_chat'; ref: number; texto: string }
+  /** Prende o apaga la revisión de estafas en los mensajes que llegan (cuidado.ts). */
+  | { tipo: 'estafas'; activo: boolean }
   | { tipo: 'cerrar_sesion' }
   | { tipo: 'salir' }
 

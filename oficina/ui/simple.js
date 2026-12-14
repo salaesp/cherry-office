@@ -130,6 +130,7 @@ App.Simple = (function () {
     listo: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     parar: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
     mandar: '<path d="M4 12l16-8-6 16-3-6.5z"/>',
+    escudo: '<path d="M12 3l7 3v5.5c0 4.4-3 7.9-7 9.5-4-1.6-7-5.1-7-9.5V6z"/><path d="M12 8.5v4.5M12 16.2v.1"/>',
     sol: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'
   };
   function boton(texto, op) {
@@ -214,8 +215,9 @@ App.Simple = (function () {
       return boton(b.titulo, { clase: b.fuerte || i === 0 ? 'principal' : b.id === 'visto' ? 'chico' : 'segundo', icono: ico, tam: ico === 'sonar' ? 24 : null, accion: function (e) { tocarTarjeta(x, b, e.currentTarget); } });
     });
     if (x.contestar) botones.push(boton('Contestarle hablando', { clase: 'segundo', icono: 'mic', accion: function () { contestando = x; ir('hablar'); empezar(); } }));
-    return h('section.sim-ahora',
-      h('p.sim-rotulo', x.rotulo || 'Te pregunta'),
+    var alerta = x.tipo === 'alerta';
+    return h('section.sim-ahora' + (alerta ? '.sim-alerta' : ''),
+      alerta ? h('p.sim-rotulo.sim-peligro', icono(I.escudo, 22), x.rotulo) : h('p.sim-rotulo', x.rotulo || 'Te pregunta'),
       x.foto ? h('img.sim-foto', { src: x.foto, alt: 'La foto que te mandó ' + (x.de || 'tu familia') }) : null,
       h('p.' + (x.tipo === 'mensaje' ? 'sim-mensaje' : 'sim-grande'), x.tipo === 'mensaje' ? '«' + x.titulo + '»' : x.titulo),
       x.detalle ? h('p.sim-sub.sim-cortado', x.detalle) : null,
@@ -408,7 +410,8 @@ App.Simple = (function () {
       return;
     }
     // le preguntó algo: dio señales, y la charla queda como suya (la familia no la ve en la lista, cuidado.ts)
-    api().post('/api/cuidado/simple/uso', { sesion: sesion() }).catch(function () {});
+    // lo que dijo se mira por estafas (estafa.ts) y no se guarda; si parece una, su Inicio lo muestra primero
+    api().post('/api/cuidado/simple/uso', { sesion: sesion(), texto: texto }).then(function (r) { if (r && r.alerta) traerCuidado(); }).catch(function () {});
     api().post('/api/charm/preguntar', { texto: texto, sesion: sesion(), vivo: true, voz: !!deVoz, vista: 'simple' }).then(function (r) { mirar(r.id); })
       .catch(function (e) { fin({ error: e.message }); });
   }

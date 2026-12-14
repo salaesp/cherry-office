@@ -20,7 +20,7 @@ const dia = (extra: Partial<DiaCuidado> = {}): DiaCuidado => ({ dia: '2026-12-14
 
 describe('lo que ve en la vista simple', () => {
   test('a la hora, la pregunta de la mañana; después de contestar, no', () => {
-    const d = { config: config(), dias: [], mensajes: [], sesiones: [] }
+    const d = { config: config(), dias: [], mensajes: [], sesiones: [], alertas: [] }
     expect(tarjetasAhora(d, dia(), a(8, 59))).toEqual([])
     const t = tarjetasAhora(d, dia(), a(9, 5))
     expect(t.map((x) => x.id)).toEqual(['manana'])
@@ -29,7 +29,7 @@ describe('lo que ve en la vista simple', () => {
     expect(tarjetasAhora(d, dia({ como: { valor: 'bien', cuando: 1 } }), a(9, 5))).toEqual([])
   })
   test('el remedio a su hora; «todavía no» lo vuelve a preguntar a los 15 minutos', () => {
-    const d = { config: config(), dias: [], mensajes: [], sesiones: [] }
+    const d = { config: config(), dias: [], mensajes: [], sesiones: [], alertas: [] }
     const hecho = { como: { valor: 'bien' as const, cuando: 1 } }
     const t = tarjetasAhora(d, dia(hecho), a(10, 1))
     expect(t.map((x) => x.id)).toEqual(['remedio:pres'])
@@ -41,11 +41,11 @@ describe('lo que ve en la vista simple', () => {
     expect(tarjetasAhora(d, dia({ ...hecho, remedios: { pres: { estado: 'tomado', cuando: 1 } } }), a(10, 18))).toEqual([])
   })
   test('apagado, no muestra nada', () => {
-    expect(tarjetasAhora({ config: config({ activo: false }), dias: [], mensajes: [], sesiones: [] }, dia(), a(10, 5))).toEqual([])
+    expect(tarjetasAhora({ config: config({ activo: false }), dias: [], mensajes: [], sesiones: [], alertas: [] }, dia(), a(10, 5))).toEqual([])
   })
   test('lo que mandó la familia, hasta que lo ve', () => {
     const m = { id: 'abcdabcdabcdabcd', de: 'Sofi', texto: '¡Armamos el arbolito!', foto: 'abcdabcdabcdabcd.jpg', cuando: a(8).getTime() }
-    const d = { config: config({ manana: { activa: false, hora: '09:00', avisar: '11:00' }, remedios: [] }), dias: [], mensajes: [m], sesiones: [] }
+    const d = { config: config({ manana: { activa: false, hora: '09:00', avisar: '11:00' }, remedios: [] }), dias: [], mensajes: [m], sesiones: [], alertas: [] }
     const t = tarjetasAhora(d, dia(), a(12))
     expect(t).toHaveLength(1)
     expect(t[0]!.rotulo).toBe('Sofi te mandó una foto')
@@ -153,6 +153,56 @@ describe('el módulo', () => {
     expect((await pedir('POST', '/api/cuidado/simple/salir', { codigo: '1111' })).json.ok).toBe(false)
     expect((await pedir('POST', '/api/cuidado/simple/salir', { codigo: '2580' })).json.ok).toBe(true)
     expect((await pedir('GET', '/api/cuidado')).json.hoy.usos).toBe(1)
+  })
+
+  test('lo que le cuenta a la secretaría y parece una estafa: alerta en su Inicio y aviso a la familia, sin el texto', async () => {
+    const { avisos, pedir, mover } = armar()
+    await pedir('PUT', '/api/cuidado', { activo: true, persona: 'Marta', tutor: 'Laura', palabra: 'girasol', manana: { activa: false }, remedios: [] })
+    const sid = '11111111-2222-4333-8444-555555555555'
+    const dicho = 'Me escribió mi nieto, cambió de número y necesita que le transfiera plata urgente'
+    const r = await pedir('POST', '/api/cuidado/simple/uso', { sesion: sid, texto: dicho })
+    expect(r.json.alerta).toBe(true)
+    expect(avisos).toHaveLength(1)
+    expect(avisos[0]!.texto).toBe('Marta le contó a Clara algo que parece una estafa\nAlguien pide plata diciendo ser de la familia, con un número nuevo. Clara le dijo que no mande nada.')
+    const s = await pedir('GET', '/api/cuidado/simple')
+    expect(s.json.tarjetas[0]).toMatchObject({ tipo: 'alerta', titulo: 'Ojo: esto parece una estafa', rotulo: 'Lo que me contaste' })
+    expect(s.json.tarjetas[0].detalle).toMatch(/Preguntale la palabra de la familia\.$/)
+    expect(JSON.stringify(s.json)).not.toContain('girasol')
+    const fam = await pedir('GET', '/api/cuidado')
+    expect(JSON.stringify(fam.json)).not.toContain('transfiera')
+    expect(fam.json.alertas).toHaveLength(1)
+    // lo mismo otra vez enseguida no repite el aviso
+    await pedir('POST', '/api/cuidado/simple/uso', { sesion: sid, texto: dicho })
+    expect(avisos).toHaveLength(1)
+    // «Entendido» la saca de su Inicio
+    const id = s.json.tarjetas[0].id.slice('alerta:'.length)
+    const v = await pedir('POST', '/api/cuidado/simple/responder', { tipo: 'alerta', id })
+    expect(v.json.tarjetas).toEqual([])
+    mover(a(12))
+    expect((await pedir('POST', '/api/cuidado/simple/uso', { texto: '¿Qué tiempo va a hacer mañana?' })).json.alerta).toBeUndefined()
+    // «Ya hablé con ella» apaga también el aviso de la estafa
+    await pedir('POST', '/api/cuidado/hable')
+    expect(avisos[0]!.visto).toBe(true)
+  })
+
+  test('un WhatsApp que parece una estafa, solo con «Revisar sus WhatsApp» prendido', async () => {
+    const { c, avisos, pedir } = armar()
+    const prendido: boolean[] = []
+    c.whatsapp = { estado: 'conectado', ponerEstafas: (x: boolean) => { prendido.push(x) } }
+    await pedir('PUT', '/api/cuidado', { activo: true, persona: 'Marta', tutor: 'Laura', manana: { activa: false }, remedios: [] })
+    expect(prendido.at(-1)).toBe(false)
+    const x = { chat: '5491155551234@s.whatsapp.net', quien: '+5491155551234 («Nico»)', motivo: 'familia' as const, ts: 0, conocido: false }
+    c.sospechaWhatsApp(x, '/oficina')
+    expect(avisos).toHaveLength(0)
+    await pedir('PUT', '/api/cuidado', { revisarWhatsApp: true })
+    expect(prendido.at(-1)).toBe(true)
+    c.sospechaWhatsApp(x, '/oficina')
+    c.sospechaWhatsApp(x, '/oficina')
+    expect(avisos).toHaveLength(1)
+    expect(avisos[0]!.texto).toBe('Marta recibió un mensaje que parece una estafa\n+5491155551234 («Nico») le escribió por WhatsApp: pide plata diciendo ser de la familia, con un número nuevo. En su pantalla le dice que no mande nada.')
+    const s = await pedir('GET', '/api/cuidado/simple')
+    expect(s.json.tarjetas[0]).toMatchObject({ tipo: 'alerta', rotulo: 'Mensaje de +5491155551234 («Nico»)' })
+    expect((await pedir('GET', '/api/cuidado')).json.whatsapp).toBe('conectado')
   })
 })
 

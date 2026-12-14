@@ -6,6 +6,9 @@
 // - Lo que manda la familia (texto y una foto) aparece en su Inicio. Lo que contesta, hablando, vuelve como aviso.
 // - La palabra de la familia: la secretaría, en la vista simple, le dice que la pida si alguien pide plata diciendo ser de
 //   la familia. La palabra no se le pasa a la secretaría: la sabe la persona.
+// - «Esto parece una estafa» (estafa.ts): lo que le cuenta a la secretaría y, con «Revisar sus WhatsApp», los mensajes que
+//   le llegan. Si uno se parece a una estafa, su Inicio lo dice primero con qué hacer, y la familia recibe un aviso. No se
+//   guarda el texto: quién, cuándo y el motivo.
 // - La familia ve la actividad (señales, remedios, mensajes, cuántas veces habló con la secretaría), no lo que habló. Las
 //   charlas de la vista simple salen de la lista de charlas salvo que la persona lo permita (`verCharlas`). Es una cortesía
 //   de la app, no un candado: quien maneja la oficina puede leer sus datos.
@@ -19,9 +22,11 @@ import type { Avisos } from './avisos.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, type Obj } from './json.js'
 import { atrapar, no404, no405, type Query, type RespuestaAPI, type SubRouter } from './router.js'
+import { queHacer, queSePide, revisarEstafa, type MotivoEstafa } from './estafa.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import type { Store } from './store.js'
 import { uuidValido } from './validar.js'
+import type { ServicioWhatsApp, SospechaWA } from './whatsapp.js'
 
 export type Remedio = { id: string; nombre: string; hora: string }
 export type ConfigCuidado = {
@@ -42,6 +47,8 @@ export type ConfigCuidado = {
   codigo: string
   /** la persona deja que la familia vea sus charlas con la secretaría */
   verCharlas: boolean
+  /** mirar los WhatsApp que le llegan por si parecen una estafa (solo el motivo sale de la captura) */
+  revisarWhatsApp: boolean
 }
 export type Como = 'bien' | 'masomenos' | 'mal'
 export type DiaCuidado = {
@@ -59,15 +66,19 @@ export type DiaCuidado = {
   hablo?: number
 }
 export type MensajeFamilia = { id: string; de: string; texto: string; foto?: string; cuando: number; visto?: number; respuesta?: { texto: string; cuando: number } }
-export type DatosCuidado = { config: ConfigCuidado; dias: DiaCuidado[]; mensajes: MensajeFamilia[]; sesiones: string[] }
+/** Algo que pareció una estafa. `quien`: de quién era el mensaje (WhatsApp); en una charla, nadie: lo contó ella. */
+export type AlertaEstafa = { id: string; origen: 'whatsapp' | 'charla'; motivo: MotivoEstafa; quien?: string; chat?: string; cuando: number; visto?: number }
+export type DatosCuidado = { config: ConfigCuidado; dias: DiaCuidado[]; mensajes: MensajeFamilia[]; sesiones: string[]; alertas: AlertaEstafa[] }
 
 export const configInicial = (): ConfigCuidado => ({
   activo: false, persona: '', tutor: '', telefono: '', manana: { activa: true, hora: '09:00', avisar: '11:00' }, remedios: [], esperaMin: 30,
-  palabra: '', salirConCodigo: false, codigo: '', verCharlas: false,
+  palabra: '', salirConCodigo: false, codigo: '', verCharlas: false, revisarWhatsApp: false,
 })
 
 /** Lo que se guarda: dos semanas de días, los últimos mensajes y las charlas de la vista simple. */
-const maxDias = 14, maxMensajes = 30, maxSesiones = 200, maxRemedios = 12
+const maxDias = 14, maxMensajes = 30, maxSesiones = 200, maxRemedios = 12, maxAlertas = 30
+/** Una alerta se muestra dos días; la misma (mismo chat y motivo) no se repite en 12 horas, ni en una charla en 30 minutos. */
+const vidaAlertaMs = 2 * 86_400_000, repetirWhatsAppMs = 12 * 3_600_000, repetirCharlaMs = 30 * 60_000
 /** Un remedio sin confirmar deja de preguntarse a las 6 horas (al día siguiente vuelve). «Todavía no»: se vuelve a preguntar a los 15 minutos. */
 const vidaRemedioMin = 6 * 60, repreguntarMin = 15
 /** La pregunta de la mañana deja de hacerse a esta hora. */
@@ -135,12 +146,13 @@ export function validarConfig(b: Obj, antes: ConfigCuidado): ConfigCuidado {
   if (b.salirConCodigo !== undefined) c.salirConCodigo = b.salirConCodigo === true
   if (c.salirConCodigo && !c.codigo) throw new ErrorAPI(400, 'Para pedir un código al salir, elegí el código.')
   if (b.verCharlas !== undefined) c.verCharlas = b.verCharlas === true
+  if (b.revisarWhatsApp !== undefined) c.revisarWhatsApp = b.revisarWhatsApp === true
   return c
 }
 
 /** Una tarjeta del Inicio de la vista simple. `dice`: lo que dice la secretaría en su globo. */
 export type TarjetaCuidado = {
-  id: string; tipo: 'manana' | 'remedio' | 'mensaje'; rotulo: string; titulo: string; detalle?: string; dice?: string
+  id: string; tipo: 'alerta' | 'manana' | 'remedio' | 'mensaje'; rotulo: string; titulo: string; detalle?: string; dice?: string
   botones: { id: string; titulo: string; fuerte?: boolean }[]
   foto?: string; de?: string
 }
@@ -149,11 +161,22 @@ export type TarjetaCuidado = {
 const tutorDe = (c: ConfigCuidado) => c.tutor || 'tu familia'
 const personaDe = (c: ConfigCuidado) => c.persona || 'La persona'
 
-/** Lo que la vista simple muestra ahora, lo más urgente primero: la pregunta de la mañana, los remedios y lo que mandó la familia. */
+/** Lo que la vista simple muestra ahora, lo más urgente primero: una posible estafa, la pregunta de la mañana, los remedios
+ *  y lo que mandó la familia. */
 export function tarjetasAhora(d: DatosCuidado, dia: DiaCuidado, ahora: Date): TarjetaCuidado[] {
   const c = d.config
   if (!c.activo) return []
   const out: TarjetaCuidado[] = []
+  for (const a of [...(d.alertas ?? [])].reverse()) {
+    if (a.visto || ahora.getTime() - a.cuando > vidaAlertaMs) continue
+    const familia = a.motivo === 'familia' || a.motivo === 'apuro'
+    out.push({ id: 'alerta:' + a.id, tipo: 'alerta',
+      rotulo: a.origen === 'whatsapp' ? `Mensaje de ${a.quien ?? 'un número'}` : 'Lo que me contaste',
+      titulo: 'Ojo: esto parece una estafa',
+      detalle: queHacer[a.motivo] + (familia && c.palabra ? ' Preguntale la palabra de la familia.' : ''),
+      dice: `No mandes plata ni códigos. Ya le avisé a ${tutorDe(c)}.`,
+      botones: [{ id: 'visto', titulo: 'Entendido, no hago nada', fuerte: true }] })
+  }
   const m = minutosAhora(ahora)
   const hora = minutosDe(c.manana.hora) ?? 540
   if (c.manana.activa && !dia.como && m >= hora && m < finMananaMin) {
@@ -242,10 +265,11 @@ export class Cuidado implements SubRouter {
       dias: Array.isArray(o.dias) ? o.dias as DiaCuidado[] : [],
       mensajes: Array.isArray(o.mensajes) ? o.mensajes as MensajeFamilia[] : [],
       sesiones: Array.isArray(o.sesiones) ? (o.sesiones as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+      alertas: Array.isArray(o.alertas) ? o.alertas as AlertaEstafa[] : [],
     }
   }
   private guardar(d: DatosCuidado, oficina = this.d.oficina()) {
-    d.dias = d.dias.slice(-maxDias); d.mensajes = d.mensajes.slice(-maxMensajes); d.sesiones = d.sesiones.slice(-maxSesiones)
+    d.dias = d.dias.slice(-maxDias); d.mensajes = d.mensajes.slice(-maxMensajes); d.sesiones = d.sesiones.slice(-maxSesiones); d.alertas = d.alertas.slice(-maxAlertas)
     this.d.store.db.run('INSERT INTO cuidado(oficina,datos) VALUES(?,?) ON CONFLICT(oficina) DO UPDATE SET datos=excluded.datos', [oficina, JSON.stringify(d)])
   }
   /** El día de hoy (lo crea si no está). */
@@ -285,6 +309,41 @@ export class Cuidado implements SubRouter {
   }
   instruccion(oficina: string): string { return instruccionCuidado(this.leer(oficina).config) }
 
+  /** Con quién se habla para «Revisar sus WhatsApp» (lo pone el módulo; en las pruebas, un doble). */
+  whatsapp?: Pick<ServicioWhatsApp, 'ponerEstafas'> & { estado: string }
+  /** Le dice a la captura si mirar por estafas, según la config de la oficina abierta. */
+  sincronizarWhatsApp(oficina = this.oficinaOpcional()) {
+    const c = oficina ? this.leer(oficina).config : undefined
+    this.whatsapp?.ponerEstafas(!!c?.activo && !!c.revisarWhatsApp)
+  }
+
+  /** Un WhatsApp que parece una estafa: alerta en su Inicio y aviso a la familia. */
+  sospechaWhatsApp(x: SospechaWA, oficina = this.oficinaOpcional()) {
+    if (!oficina) return
+    const c = this.leer(oficina).config
+    if (!c.activo || !c.revisarWhatsApp) return
+    this.alertar(oficina, { origen: 'whatsapp', motivo: x.motivo, quien: x.quien, chat: x.chat })
+  }
+
+  /** Anota la alerta (si no es la misma de hace un rato) y le avisa a la familia, sin el texto. */
+  private alertar(oficina: string, a: Omit<AlertaEstafa, 'id' | 'cuando'>): AlertaEstafa | undefined {
+    const d = this.leer(oficina)
+    const ahora = this.ahora().getTime()
+    const ventana = a.origen === 'whatsapp' ? repetirWhatsAppMs : repetirCharlaMs
+    if (d.alertas.some((y) => y.origen === a.origen && y.motivo === a.motivo && y.chat === a.chat && ahora - y.cuando < ventana)) return undefined
+    const x: AlertaEstafa = { ...a, id: randomBytes(8).toString('hex'), cuando: ahora }
+    d.alertas.push(x)
+    this.guardar(d, oficina)
+    const quien = personaDe(d.config), sec = this.d.secretaria?.() ?? 'La secretaría'
+    const texto = a.origen === 'whatsapp'
+      ? `${quien} recibió un mensaje que parece una estafa
+${a.quien ?? 'Alguien'} le escribió por WhatsApp: ${queSePide[a.motivo]}. En su pantalla le dice que no mande nada.`
+      : `${quien} le contó a ${sec} algo que parece una estafa
+Alguien ${queSePide[a.motivo]}. ${sec} le dijo que no mande nada.`
+    this.avisar(oficina, 'estafa:' + x.id, texto)
+    return x
+  }
+
   async handle(method: string, p: string, q: Query, body?: Buffer): Promise<RespuestaAPI | null> {
     if (p === '/api/cuidado/foto') return this.foto(method, q)
     if (p !== '/api/cuidado' && !p.startsWith('/api/cuidado/')) return null
@@ -298,6 +357,7 @@ export class Cuidado implements SubRouter {
         d.config = validarConfig(objeto(body), d.config)
         this.guardar(d, oficina)
         this.vigilar(oficina)
+        this.sincronizarWhatsApp(oficina)
         return [200, this.paraFamilia(oficina)]
       }
       if (p === '/api/cuidado/mensaje') return method === 'POST' ? [200, this.mandar(oficina, objeto(body, maxFoto * 1.4))] : no405
@@ -325,6 +385,8 @@ export class Cuidado implements SubRouter {
     return {
       config: { ...resto, palabra: palabra ? true : false, codigo: codigo ? true : false },
       hoy, semana, ahora: Math.floor(this.ahora().getTime() / 1000),
+      alertas: d.alertas.slice(-10).reverse(),
+      whatsapp: this.whatsapp?.estado ?? 'apagado',
       mensajes: d.mensajes.slice(-10).reverse().map((m) => ({ ...m, foto: m.foto ? '/api/cuidado/foto?id=' + m.id : undefined })),
     }
   }
@@ -365,12 +427,17 @@ export class Cuidado implements SubRouter {
       dia.remedios[r.id] = { estado: valor, cuando: this.ahora().getTime() }
       if (valor === 'tomado') { dice = 'Listo, anotado.'; this.resolver(oficina, `remedio:${r.id}:${dia.dia}`) }
       else dice = 'Bueno, te lo vuelvo a preguntar en un rato.'
+    } else if (tipo === 'alerta') {
+      const a = d.alertas.find((x) => x.id === b.id)
+      if (!a) throw new ErrorAPI(404, 'Esa alerta ya no está.')
+      a.visto ??= this.ahora().getTime()
+      dice = `Muy bien. Si te vuelven a escribir, no contestes y avisale a ${tutorDe(c)}.`
     } else if (tipo === 'mensaje') {
       const m = d.mensajes.find((x) => x.id === b.id)
       if (!m) throw new ErrorAPI(404, 'Ese mensaje ya no está.')
       m.visto ??= this.ahora().getTime()
       dice = ''
-    } else throw new ErrorAPI(400, '«tipo» es manana, remedio o mensaje.')
+    } else throw new ErrorAPI(400, '«tipo» es manana, remedio, alerta o mensaje.')
     this.senal(oficina, dia)
     this.guardar(d, oficina)
     return { ok: true, dice, ...this.paraSimple(oficina) }
@@ -392,7 +459,8 @@ export class Cuidado implements SubRouter {
     return { ok: true, dice: `Listo, se lo mandé a ${m.de || tutorDe(d.config)}.`, ...this.paraSimple(oficina) }
   }
 
-  /** Le preguntó algo a la secretaría: cuenta como señal, y su charla queda anotada como suya. */
+  /** Le preguntó algo a la secretaría: cuenta como señal, y su charla queda anotada como suya. Lo que dijo (`texto`) se mira
+   *  por estafas y no se guarda. */
   private uso(oficina: string, b: Obj): Obj {
     const d = this.leer(oficina)
     const dia = this.hoy(d)
@@ -403,7 +471,9 @@ export class Cuidado implements SubRouter {
     }
     this.senal(oficina, dia)
     this.guardar(d, oficina)
-    return { ok: true }
+    const motivo = d.config.activo && typeof b.texto === 'string' ? revisarEstafa(b.texto) : undefined
+    const alerta = motivo ? this.alertar(oficina, { origen: 'charla', motivo }) : undefined
+    return { ok: true, ...(alerta ? { alerta: true } : {}) }
   }
 
   private hable(oficina: string): Obj {
@@ -412,6 +482,7 @@ export class Cuidado implements SubRouter {
     dia.hablo = this.ahora().getTime()
     for (const ref of dia.avisados) this.resolver(oficina, ref)
     this.resolver(oficina, 'manana:' + dia.dia)
+    for (const a of d.alertas) this.resolver(oficina, 'estafa:' + a.id)
     this.guardar(d, oficina)
     return { ok: true, ...this.paraFamilia(oficina) }
   }
@@ -471,6 +542,15 @@ registrarModulo('cuidado', 84, (s) => {
   s.huecos.cuidado = cuidado
   s.router.registrarExtra(cuidado)
   let timer: NodeJS.Timeout | undefined
-  s.alArrancar.push(() => { timer = setInterval(() => { try { cuidado.vigilar() } catch {} }, 60_000); timer.unref?.() })
+  s.alArrancar.push(() => {
+    // «Revisar sus WhatsApp»: la captura mira lo que llega y avisa acá (whatsapp.ts se instala antes)
+    const wa = s.huecos.whatsapp as ServicioWhatsApp | undefined
+    if (wa) {
+      cuidado.whatsapp = wa
+      wa.alSospecha.push((x) => cuidado.sospechaWhatsApp(x))
+      cuidado.sincronizarWhatsApp()
+    }
+    timer = setInterval(() => { try { cuidado.vigilar() } catch {} }, 60_000); timer.unref?.()
+  })
   s.alCerrar.push(() => { if (timer) clearInterval(timer) })
 })

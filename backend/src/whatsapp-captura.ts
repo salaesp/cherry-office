@@ -19,9 +19,10 @@ import makeWASocket, {
   type AuthenticationCreds, type AuthenticationState, type SignalDataTypeMap, type WAVersion, type WASocket,
 } from 'baileys'
 import {
-  FiltroElegidos, MiChat, cifrarBytes, esNumero, mapearMiembros, cifrarSesion, descifrarSesion, esGrupo, maxBytesMedia, maxTextoMiChat, mediaQueSeBaja, nombreMedia, mapearMensaje, metaChat, normalizarJid, prefijoMiChat, seIgnora, segundos,
+  FiltroElegidos, MiChat, cifrarBytes, contenido, esNumero, mapearMiembros, cifrarSesion, descifrarSesion, esGrupo, maxBytesMedia, maxTextoMiChat, mediaQueSeBaja, nombreMedia, mapearMensaje, metaChat, normalizarJid, prefijoMiChat, seIgnora, segundos,
   type ACaptura, type AnclaWA, type DeCaptura, type MensajeWA, type MetaChatWA,
 } from './whatsapp-mapeo.js'
+import { revisarEstafa } from './estafa.js'
 
 const DIR = process.env.HQ_WA_DIR ?? ''
 const CLAVE = /^[0-9a-f]{64}$/i.test(process.env.HQ_WA_CLAVE ?? '') ? Buffer.from(process.env.HQ_WA_CLAVE!, 'hex') : undefined
@@ -371,7 +372,7 @@ async function conectar() {
   s.ev.on('groups.update', (gs) => gs.forEach((g) => g.id && g.subject && anotarChat(g.id, { agenda: g.subject })))
   s.ev.on('lid-mapping.update', (p) => alias(p.pn, p.lid))
 
-  s.ev.on('messages.upsert', ({ messages }) => {
+  s.ev.on('messages.upsert', ({ messages, type }) => {
     for (const wa of messages) {
       const k = wa.key ?? {}
       if (seIgnora(k.remoteJid)) continue
@@ -387,6 +388,8 @@ async function conectar() {
       anotarAncla(k, ts)
       // un mensaje propio, de cualquier chat, muestra que el teléfono estuvo conectado (solo se manda la hora)
       if (k.fromMe) telefonoVisto(ts)
+      // cuidado: lo que llega nuevo de alguien (no de un grupo) se mira por estafas acá; afuera sale solo el motivo
+      if (estafas && type === 'notify' && !k.fromMe && !esGrupo(k.remoteJid)) sospecha(wa, k, ts)
       // el número y el @lid de quien escribe (para no repetir a nadie en la lista)
       if (!esGrupo(k.remoteJid)) alias(k.remoteJidAlt ?? k.remoteJid, k.remoteJid)
       else if (k.participant && k.participantAlt) alias(k.participantAlt, k.participant)
@@ -474,6 +477,19 @@ async function resolverLids(s: WASocket) {
 }
 let elegidosNumeros: string[] = []
 
+/** «Revisar sus WhatsApp» del cuidado: mirar si lo que llega parece una estafa (estafa.ts). */
+let estafas = false
+function sospecha(wa: { message?: unknown; pushName?: string | null }, k: { remoteJid?: string | null; remoteJidAlt?: string | null }, ts: number | undefined) {
+  if (ts && ts < Date.now() / 1000 - 6 * 3600) return
+  const t = contenido(wa.message).texto
+  const motivo = t ? revisarEstafa(t) : undefined
+  if (!motivo) return
+  const chat = normalizarJid(k.remoteJidAlt?.endsWith('@s.whatsapp.net') ? k.remoteJidAlt : k.remoteJid)
+  if (!chat) return
+  enviar({ tipo: 'sospecha', chat, motivo, aunConocido: revisarEstafa(t!, { conocido: true }) !== undefined, ts: ts ?? Math.floor(Date.now() / 1000),
+    ...(wa.pushName ? { nombre: String(wa.pushName).slice(0, 60) } : {}) })
+}
+
 process.on('message', (msg: ACaptura) => {
   if (msg?.tipo === 'elegidos') {
     elegidos = new FiltroElegidos(msg.chats, msg.todos)
@@ -483,6 +499,8 @@ process.on('message', (msg: ACaptura) => {
     empezarPedido(msg)
   } else if (msg?.tipo === 'mi_chat') {
     miChat.activo = msg.activo === true
+  } else if (msg?.tipo === 'estafas') {
+    estafas = msg.activo === true
   } else if (msg?.tipo === 'a_mi_chat') {
     if (miChat.activo && Number.isInteger(msg.ref)) void aMiChat(msg.ref, msg.texto)
     else enviar({ tipo: 'enviado', ref: Number(msg.ref) || 0, ok: false, error: 'Tu chat con la oficina está apagado.' })

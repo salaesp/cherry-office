@@ -15,3 +15,6 @@ a.btn { text-decoration: none; }
 .cui-agregar { margin-top: 8px; }
 .cui-agregar .btn svg { margin-right: 4px; }
 .cui-vacio { padding: 10px 12px; }
+
+/* «Marta hoy» arriba de Pendiente (parte.js) */
+.cui-pend { margin-bottom: 14px; }

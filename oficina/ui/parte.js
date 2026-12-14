@@ -495,13 +495,10 @@ App.Parte = (function () {
   /* el pie: filas compactas y tocables (antes eran enlaces subrayados sueltos): el informe del día (lleva a «Actividad»),
      y todas las entregas (Archivos › Entregas). El uso del plan está en el dock (compu) y en «Más» (celular) */
   function pie(p) {
-    /* con el cuidado prendido (cuidado.js), arriba: cómo viene el día de quien usa la vista simple */
-    var cui = App.Cuidado && App.Cuidado.fila ? App.Cuidado.fila() : null;
     var filas = [
-      cui,
       App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad })
     ];   // las entregas ya no van acá: son «Hecho», en la barra
-    return App.caja(filas.filter(Boolean), 'bandeja-pie');
+    return App.caja(filas, 'bandeja-pie');
   }
 
   /* una cadena que se repite (A espera seguido a B): se ofrece pasarla a flujo; el borrador se abre en el editor y se guarda ahí */
@@ -660,7 +657,9 @@ App.Parte = (function () {
     var izq = h('div.band-izq'), agenda = App.Agenda ? App.Agenda.seccion({ todo: todo, alPedirTodo: function () { verPestana('todo'); } }) : null;
     var pestanas = h('div.pend-pestanas', App.elegir({ forma: 'segmento', etiqueta: 'Qué ver', valor: pestanaPend,
       opciones: [{ valor: 'hoy', titulo: 'Hoy' }, { valor: 'todo', titulo: 'Todo' }], alCambiar: verPestana }));
-    App.add(izq, primerosPasos(recargar), g.nodos, conDet ? agenda : null, patrones, conDet && todo ? lineaActividad(p) : null, tjPush);
+    /* con el cuidado prendido (cuidado.js), arriba de todo: cómo viene el día de quien usa la vista simple */
+    var cuidado = App.Cuidado && App.Cuidado.fila ? App.Cuidado.fila() : null;
+    App.add(izq, cuidado, primerosPasos(recargar), g.nodos, conDet ? agenda : null, patrones, conDet && todo ? lineaActividad(p) : null, tjPush);
     cajaDet = conDet ? cajaDe(it) : null;
     App.add(cuerpo, pestanas, h('div.band-dos' + (conDet ? '.con-det' : ''), izq, conDet ? h('aside.band-der.band-det-col', cajaDet) : agenda ? h('aside.band-der', agenda) : null),
       !conDet && todo ? lineaActividad(p) : null);

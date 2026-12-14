@@ -20,6 +20,7 @@ import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResulta
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { WhatsAppAgente } from './permisos.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
+import type { MotivoEstafa } from './estafa.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import type { Trabajo } from './trabajos.js'
 import { num, txt, type Fila, type SQLiteDB, type SQLValor } from './sqlite.js'
@@ -519,6 +520,9 @@ export function textoMotivo(motivo: string | undefined): string | undefined {
 
 /** «Tu chat con la oficina» (Ajustes › Conectores › WhatsApp): avisos y charla en el chat propio de la persona. Apagado por defecto.
  *  `avisos`: qué tipos de aviso van por WhatsApp; `resumen`: hora del resumen del día ("HH:MM") o null. */
+/** Lo que sabe el cuidado de un mensaje que parece una estafa: el chat, cómo mostrar quién es, el motivo y si es de la agenda. */
+export type SospechaWA = { chat: string; quien: string; motivo: MotivoEstafa; ts: number; conocido: boolean }
+
 export type ConfigMiChat = {
   activo: boolean
   contestar: boolean
@@ -546,6 +550,9 @@ export class ServicioWhatsApp {
   readonly alTraerAnteriores: ((chat: string) => void)[] = []
   /** Datos extra para la fila de un chat elegido (p. ej. `memoria`: cómo va la lectura de los traídos). */
   readonly extrasChat: ((jid: string) => Obj | undefined)[] = []
+  /** Quien quiera enterarse de un mensaje que parece una estafa (cuidado.ts). Nunca llega el texto: quién y el motivo. */
+  readonly alSospecha: ((x: SospechaWA) => void)[] = []
+  private estafas = false
   private proceso?: ProcesoCaptura
   private fallas = 0
   private reintento?: NodeJS.Timeout
@@ -594,6 +601,16 @@ export class ServicioWhatsApp {
     if (!c.activo) delete guardar.desde
     this.store.ponerEstado('miChat', JSON.stringify(guardar))
     if (antes.activo !== c.activo) this.enviarMiChat()
+  }
+
+  /** Prende o apaga la revisión de estafas en la captura (el cuidado con «Revisar sus WhatsApp»). */
+  ponerEstafas(activo: boolean) {
+    if (this.estafas === activo) return
+    this.estafas = activo
+    this.enviarEstafas()
+  }
+  private enviarEstafas() {
+    try { this.proceso?.send({ tipo: 'estafas', activo: this.estafas }) } catch {}
   }
 
   private enviarMiChat() {
@@ -952,6 +969,7 @@ export class ServicioWhatsApp {
     p.on('error', (e: Error) => this.s.log.error(`whatsapp captura: ${e.message}`))
     this.enviarElegidos()
     this.enviarMiChat()
+    this.enviarEstafas()
   }
 
   private alMensaje(m: DeCaptura) {
@@ -1011,6 +1029,9 @@ export class ServicioWhatsApp {
         break
       case 'enviado':
         if (typeof m.ref === 'number') this.alEnviado(m.ref, m.ok === true, m.error)
+        break
+      case 'sospecha':
+        if (typeof m.chat === 'string' && typeof m.motivo === 'string') this.alSospechar(m)
         break
       case 'cerrada':
         this.desvinculando?.()
@@ -1114,6 +1135,18 @@ export class ServicioWhatsApp {
     this.s.log.info(`whatsapp: la captura terminó (código ${codigo}); la relanzo en ${espera} s`)
     this.reintento = setTimeout(() => this.iniciar(), espera * 1000)
     this.reintento.unref?.()
+  }
+
+  /** Un mensaje que la captura vio parecido a una estafa: con quién es (nombre de la agenda si está) y si conocerlo lo descarta. */
+  private alSospechar(m: { chat: string; motivo: MotivoEstafa; aunConocido: boolean; ts: number; nombre?: string }) {
+    if (!this.estafas) return
+    const jid = esLid(m.chat) ? this.store.numeroDeLid(m.chat) ?? m.chat : m.chat
+    const c = this.store.chat(jid)
+    const agenda = c?.agenda ?? c?.nombre
+    if (agenda && !m.aunConocido) return
+    const x: SospechaWA = { chat: jid, motivo: m.motivo, ts: m.ts, conocido: !!agenda,
+      quien: agenda ?? (m.nombre ? `${numeroVisible(jid) ?? 'Un número'} («${sanear(m.nombre).slice(0, 40)}»)` : numeroVisible(jid) ?? 'Un número que no conoce') }
+    for (const f of this.alSospecha) { try { f(x) } catch (e) { this.s.log.error(`whatsapp sospecha: ${e instanceof Error ? e.message : e}`) } }
   }
 
   private alMensajeWA(m: MensajeWA) {
