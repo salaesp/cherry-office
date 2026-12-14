@@ -305,35 +305,91 @@ App.Isla = (function () {
   function mas(n, que, hash) {
     return App.fila({ cmp: true, titulo: 'y ' + App.plural(n, que, que) + ' más', alTocar: function () { abrirApp(hash); }, clase: 'isla-mas' });
   }
-  /* la copia de la charla de Hablar (la manda la ventana grande, isla-puente.js), con sus botones: tocarlos acá los toca allá */
-  var espejo = null;
+  /* la copia de la charla de Hablar (la manda la ventana grande, isla-puente.js; solo lo que pasó desde que le hablaste desde
+     acá), con sus botones: tocarlos acá los toca allá. No se muestra entera: escribiendo, tu último pedido en un renglón y lo que
+     te contestó (cortado, con «Ver más»); en la llamada, un subtítulo con la última frase. Para ver todo, «Ver la charla». */
+  var espejo = null, verMas = false;
+  function armarEspejo() {
+    if (espejo) return;
+    espejo = h('div.isla-espejo.chat');
+    espejo.addEventListener('click', function (ev) {
+      var t = ev.target.closest && ev.target.closest('.artefacto-tarjeta');
+      var b = t ? t.querySelector('[data-isla-clic]') : ev.target.closest && ev.target.closest('[data-isla-clic], a, button, summary');
+      if (!b) return;
+      ev.preventDefault(); ev.stopPropagation();
+      if (b.dataset && b.dataset.islaClic) orden({ hacer: 'clic', id: b.dataset.islaClic });
+      if (t) abrirApp('#/hablar');   // el artefacto se ve en la ventana grande
+    }, true);
+  }
+  function ponerEspejo() {
+    armarEspejo();
+    if (espejo.dataset.html === charla.html) return;
+    espejo.innerHTML = charla.html || '';
+    espejo.dataset.html = charla.html || '';
+    // de lo de antes de tu último pedido, nada: queda tu pedido (en un renglón) y lo que vino después
+    var us = espejo.querySelectorAll('.msg.u'), ult = us.length ? us[us.length - 1] : null;
+    var pedido = ult ? ult.textContent : '';
+    if (pedido !== firmaCharla) { firmaCharla = pedido; verMas = false; }   // pediste otra cosa: de nuevo cortada
+    if (ult) {
+      ult.classList.add('isla-pedido');
+      for (var n = ult.previousElementSibling; n; n = n.previousElementSibling) n.classList.add('isla-antes');
+    }
+  }
+  /* el subtítulo de la llamada: el último mensaje (tuyo o de ella), su final, y lo que armó */
+  function subtitulo(sec) {
+    var ms = espejo ? espejo.querySelectorAll('.msg') : [];
+    var m = ms.length ? ms[ms.length - 1] : null;
+    var vos = !!(m && m.classList.contains('u'));
+    var txt = '';
+    if (m) {   // solo lo dicho: sin el código, las tarjetas ni los botones
+      var c = m.cloneNode(true);
+      Array.prototype.forEach.call(c.querySelectorAll('.md-codigo, pre, button, .isla-afuera, img'), function (x) { x.remove(); });
+      txt = (c.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    if (txt.length > 110) { txt = txt.slice(-110); txt = '…' + txt.slice(txt.indexOf(' ') + 1); }
+    var arts = espejo ? espejo.querySelectorAll('.artefacto-tarjeta') : [];
+    var art = arts.length ? arts[arts.length - 1] : null;
+    if (!txt && !art) return null;
+    return h('div.isla-subt' + (vos ? '.vos' : ''),
+      h('div.isla-subt-quien', vos ? 'Vos' : (sec ? sec.nombre : 'Ella')),
+      txt ? h('div.isla-subt-txt', txt) : null,
+      art ? artefacto(art) : null);
+  }
+  /* la tarjeta de lo que armó, copiada: tocarla lo abre en la ventana grande */
+  function artefacto(t) {
+    var c = t.cloneNode(true), b = c.querySelector('[data-isla-clic]');
+    return h('div.isla-espejo.chat', { onclick: function (ev) {
+      ev.stopPropagation();
+      if (b) orden({ hacer: 'clic', id: b.dataset.islaClic });
+      abrirApp('#/hablar');
+    } }, c);
+  }
   function pintarCharla() {
     if (!charla) return null;
-    if (!espejo) {
-      espejo = h('div.isla-espejo.chat');
-      espejo.addEventListener('click', function (ev) {
-        var b = ev.target.closest && ev.target.closest('[data-isla-clic], a, button, summary');
-        if (!b) return;
-        ev.preventDefault(); ev.stopPropagation();
-        if (b.dataset && b.dataset.islaClic) orden({ hacer: 'clic', id: b.dataset.islaClic });
-      }, true);
-    }
-    if (espejo.dataset.html !== charla.html) {
-      espejo.innerHTML = charla.html || '';
-      espejo.dataset.html = charla.html || '';
-    }
+    ponerEspejo();
     var sec = secretaria();
+    if (llamada) {
+      var st = subtitulo(sec);
+      if (st) return st;
+      return h('div.isla-subt', h('div.isla-pensando', llamada.estado === 'conectando' ? [h('span.giro'), ' Conectando…'] : 'Hablá tranquilo: acá vas a ver lo que van diciendo.'));
+    }
     var vacia = !charla.html && !charla.error;
-    var esperando = !vacia ? null
-      : llamada && llamada.estado !== 'conectando' ? h('div.isla-pensando', 'Hablá tranquilo: acá vas a ver lo que van charlando.')
-      : llamada || hablando() ? h('div.isla-pensando', h('span.giro'), ' ', llamada ? 'Conectando…' : (sec ? sec.nombre : 'La secretaría') + ' está pensando…') : null;
+    var esperando = vacia && hablando() ? h('div.isla-pensando', h('span.giro'), ' ', (sec ? sec.nombre : 'La secretaría') + ' está pensando…') : null;
     var error = charla.error ? h('div.msg.a.isla-error', charla.error) : null;
-    var seguir = llamada ? null : h('div.isla-seguir',
-      h('button.rep-link', { type: 'button', onclick: function () { abrirApp('#/hablar'); } }, 'Seguir en la app'),
+    var caja = h('div.isla-respuesta' + (verMas ? '.entera' : ''), espejo);
+    var mas = h('button.rep-link.isla-vermas', { type: 'button', hidden: true, onclick: function () { verMas = !verMas; pintar(); } }, verMas ? 'Ver menos' : 'Ver más');
+    // si no entra, «Ver más» (se mide cuando ya está en la página)
+    setTimeout(function () { var no = caja.scrollHeight > caja.clientHeight + 4; caja.classList.toggle('cortada', no); if (verMas || no) mas.hidden = false; }, 0);
+    var seguir = h('div.isla-seguir',
+      h('button.rep-link', { type: 'button', onclick: function () { abrirApp('#/hablar'); } }, 'Ver la charla'),
+      mas,
       h('button.rep-link', { type: 'button', onclick: function () { cerrarCharla(); if (campo) campo.focus(); } }, 'Cerrar charla'));
-    return h('div.isla-charla', espejo, esperando, error, seguir);
+    // lo que armó, siempre a la vista aunque la respuesta esté cortada
+    var arts = verMas ? [] : espejo.querySelectorAll('.artefacto-tarjeta');
+    var art = arts.length ? artefacto(arts[arts.length - 1]) : null;
+    return h('div.isla-charla', vacia ? null : caja, art, esperando, error, seguir);
   }
-  function cerrarCharla() { charla = null; firmaCharla = ''; orden({ hacer: 'mirar', si: false }); pintar(); }
+  function cerrarCharla() { charla = null; firmaCharla = ''; verMas = false; if (espejo) { espejo.innerHTML = ''; espejo.dataset.html = ''; } orden({ hacer: 'mirar', si: false }); pintar(); }
   function pieLlamada() {
     if (!llamada) return null;
     var sec = secretaria();
@@ -343,7 +399,7 @@ App.Isla = (function () {
     return h('div.isla-llamada-pie',
       esPanel || lugar.forma === 'notch' ? h('span.isla-llamada-cab', caraChica(sec, 48), h('b', sec ? sec.nombre : 'Llamada'), ondas(), h('span.isla-tiempo', tiempoLlamada())) : null,
       h('span.isla-llamada-estado', estado), interrumpir,
-      h('button.rep-link', { type: 'button', onclick: function () { abrirApp('#/hablar'); } }, 'Seguir en la app'),
+      h('button.rep-link', { type: 'button', onclick: function () { abrirApp('#/hablar'); } }, 'Ver la charla'),
       esPanel || lugar.forma === 'notch' ? h('button.btn.chico.isla-terminar', { type: 'button', onclick: terminarLlamada }, 'Terminar') : null);
   }
   function pintarPanel() {
@@ -371,14 +427,11 @@ App.Isla = (function () {
     if (ag.length) partes.push(seccion('Sigue hoy', ag.slice(0, MAX_FILAS).map(filaAgenda)));
     if (!partes.length && !charla && datos.inicio) partes.push(h('p.isla-calma', 'Todo al día. Nadie está trabajando ahora.'));
     var c = pintarCharla();
-    // se vuelve a armar en cada vuelta: queda donde estaba, salvo que la charla cambió y estabas abajo (entonces, a lo último)
-    var firma = charla ? [charla.html.length, charla.error, hablando()].join('|') : '';
-    var antes = cuerpo.scrollTop, abajo = cuerpo.scrollHeight - cuerpo.scrollTop - cuerpo.clientHeight < 40;
+    // se vuelve a armar en cada vuelta y queda donde estaba: la respuesta crece para abajo, nada salta para arriba
+    var antes = cuerpo.scrollTop;
     App.vaciar ? App.vaciar(cuerpo) : (cuerpo.textContent = '');
     App.add(cuerpo, partes, c);
-    if (firma && firma !== firmaCharla && (abajo || !firmaCharla)) cuerpo.scrollTop = cuerpo.scrollHeight;
-    else cuerpo.scrollTop = antes;
-    firmaCharla = firma;
+    cuerpo.scrollTop = antes;
     App.vaciar(pie);
     if (llamada) App.add(pie, pieLlamada());
     else App.add(pie, h('button.rep-link', { type: 'button', onclick: function () { abrirApp(); } }, 'Abrir la app'),
