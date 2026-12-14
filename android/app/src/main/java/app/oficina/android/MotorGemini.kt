@@ -89,7 +89,15 @@ class MotorGemini(private val l: Llamante) : MotorLlamada {
                 val setup = r.optJSONObject("setup")
                 val url = r.optString("url")
                 if (setup == null || url.isEmpty() || r.optString("token").isEmpty()) return@post alFallar("La oficina no mandó la sesión de Gemini.")
-                Conexion(url + "?access_token=" + URLEncoder.encode(r.optString("token"), "UTF-8"), setup, alListo, alFallar)
+                // al atender (no al reconectar: ahí no viene `saludo`), saluda a quien llama por su nombre, para que se note que conectó
+                val saludo = r.optString("saludo")
+                Conexion(url + "?access_token=" + URLEncoder.encode(r.optString("token"), "UTF-8"), setup, { c ->
+                    alListo(c)
+                    if (saludo.isNotEmpty() && vivo) {
+                        val turno = JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", saludo)))
+                        c.enviar(JSONObject().put("clientContent", JSONObject().put("turns", JSONArray().put(turno)).put("turnComplete", true)).toString())
+                    }
+                }, alFallar)
             }
         }
     }

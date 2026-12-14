@@ -490,7 +490,8 @@ App.Conversacion = (function () {
       }
     }
 
-    function conectar(clave) {
+    /* `saludo`: apenas se abre el canal, saluda a quien llama por su nombre (si no, la llamada arranca en silencio y no se nota que conectó) */
+    function conectar(clave, saludo) {
       pc = new RTCPeerConnection();
       pc.ontrack = function (e) { sal.srcObject = e.streams[0]; };
       pc.onconnectionstatechange = function () {
@@ -504,7 +505,10 @@ App.Conversacion = (function () {
         medirMic(st);
         dc = pc.createDataChannel('oai-events');
         dc.onmessage = function (e) { var ev; try { ev = JSON.parse(e.data); } catch (x) { return; } evento(ev); };
-        dc.onopen = function () { tono(ESCUCHO); actualizar(); };
+        dc.onopen = function () {
+          tono(ESCUCHO); actualizar();
+          if (saludo && !respActiva) { respActiva = true; enviar({ type: 'response.create', response: { instructions: saludo } }); }
+        };
         return pc.createOffer();
       }).then(function (oferta) {
         if (!oferta || !vivo) return null;
@@ -539,7 +543,7 @@ App.Conversacion = (function () {
     }
 
     poner('pensando', 'Conectando…');
-    App.api.post('/api/voz/vivo', { agente: a.id }).then(function (r) { if (vivo) return conectar(r.clave); })
+    App.api.post('/api/voz/vivo', { agente: a.id }).then(function (r) { if (vivo) return conectar(r.clave, r.saludo); })
       .catch(function (e) { if (vivo) poner('pausa', (e && e.message) || 'No pude conectar.'); });
   }
 
@@ -889,7 +893,11 @@ App.Conversacion = (function () {
     function abrir() {
       return App.api.post('/api/voz/gemini', handle ? { agente: a.id, handle: handle } : { agente: a.id }).then(function (r) {
         if (!vivo) return null;
-        return App.GeminiVivo.conectar(r, mensaje, function () { if (vivo && !reconectando) reconectar(); });
+        return App.GeminiVivo.conectar(r, mensaje, function () { if (vivo && !reconectando) reconectar(); }).then(function (c) {
+          // al atender (no al reconectar: ahí no viene `saludo`), saluda a quien llama por su nombre, para que se note que conectó
+          if (c && vivo && r.saludo) c.enviar({ clientContent: { turns: [{ role: 'user', parts: [{ text: r.saludo }] }], turnComplete: true } });
+          return c;
+        });
       }).then(function (c) { if (c) { if (!vivo) c.cerrar(); else conexion = c; } });
     }
 

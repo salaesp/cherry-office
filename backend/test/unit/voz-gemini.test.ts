@@ -150,6 +150,7 @@ describe('Gemini: llamada en vivo', () => {
     expect(r.status).toBe(200)
     expect(r.obj).toMatchObject({ token: 'auth_tokens/EFIMERO', modelo: 'gemini-4-live', voz: 'Leda', url: expect.stringMatching(/^wss:\/\/generativelanguage\.googleapis\.com\/ws\/.*BidiGenerateContentConstrained$/) })
     expect(JSON.stringify(r.obj)).not.toContain('AIzaPRUEBA')
+    expect(r.obj.saludo).toMatch(/^Acabás de atender la llamada\. Saludá/)
     expect(vistos[0]!.url).toBe('https://generativelanguage.googleapis.com/v1beta/auth_tokens')
     expect(vistos[0]!.clave).toBe('AIzaPRUEBA123456')
     const c = vistos[0]!.cuerpo
@@ -165,8 +166,9 @@ describe('Gemini: llamada en vivo', () => {
     expect(setup.tools[0].functionDeclarations[0]).toMatchObject({ name: 'trabajar_en_la_oficina', behavior: 'NON_BLOCKING' })
     expect(setup.systemInstruction.parts[0].text).toContain('Hablá con acento cordobés.')
     // reconectar: con el handle de la sesión
-    await llamar(b, 'POST', '/api/voz/gemini', { agente: 'ana', handle: 'h-123' })
+    const re = await llamar(b, 'POST', '/api/voz/gemini', { agente: 'ana', handle: 'h-123' })
     expect(vistos[1]!.cuerpo.bidiGenerateContentSetup.sessionResumption).toEqual({ handle: 'h-123' })
+    expect(re.obj.saludo).toBeUndefined()   // al reconectar no vuelve a saludar
     expect((await llamar(b, 'POST', '/api/voz/gemini', { agente: 'ana', handle: 'con espacio' })).status).toBe(400)
     // con otra forma elegida no se abre
     await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'live' } } })
