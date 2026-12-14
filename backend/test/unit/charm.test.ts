@@ -18,7 +18,7 @@ function armar(over: Partial<DepsCharm> = {}) {
     ...over,
   }
   const charm = new Charm(deps)
-  const llamar = async (m: string, p: string, b?: object) => { const r = await charm.handle(m, p, {}, b ? cuerpo(b) : undefined); return r ? { status: r.status, j: JSON.parse(r.json.toString('utf8')) } : null }
+  const llamar = async (m: string, p: string, b?: object, q: Record<string, string> = {}) => { const r = await charm.handle(m, p, q, b ? cuerpo(b) : undefined); return r ? { status: r.status, j: JSON.parse(r.json.toString('utf8')) } : null }
   return { chats, llamar, poner: (c: Record<string, unknown>) => { cara = c } }
 }
 
@@ -133,6 +133,22 @@ describe('charm: inicio y tarjetas', () => {
     const { j } = (await llamar('GET', '/api/charm/inicio'))!
     expect(j.tarjetas.map((t: { id: string }) => t.id)).toEqual(['permiso-7', 'entrega-3'])
     expect([respondio, leer, entrega, permiso].filter(paraElCharm).map((m) => m.tag)).toEqual(['entrega-3', 'permiso-7'])
+  })
+
+  test('la isla de la app de escritorio suma lo «para leer» y adónde lleva cada cosa; el charm no lo recibe', async () => {
+    const respondio: Mensaje = { titulo: 'Marce te respondió', texto: '**Listo**', url: '/?movil=1#/equipo/marce', tag: 'aviso-12', canal: 'respuestas', agente: { nombre: 'Marce' } }
+    const leer: Mensaje = { titulo: 'Lu dejó «Resumen»', texto: '', url: '/#/hecho', tag: 'entrega-9', canal: 'avance', botones: [{ id: 'visto', titulo: 'Visto' }] }
+    const conIr: Mensaje = { ...permiso, url: '/?movil=1#/bandeja/hoy' }
+    const { llamar } = conAvisos({ avisos: () => ({ actuales: async () => [respondio, leer, conIr], accion: async () => ({ ok: true }) }) })
+    const { j } = (await llamar('GET', '/api/charm/inicio', undefined, { de: 'isla' }))!
+    expect(j.ir).toEqual({ 'permiso-7': '#/bandeja/hoy' })
+    expect(j.leer).toEqual([
+      { id: 'aviso-12', rotulo: 'Marce', titulo: 'Marce te respondió', texto: 'Listo', ir: '#/equipo/marce' },
+      { id: 'entrega-9', rotulo: '', titulo: 'Lu dejó «Resumen»', texto: '', ir: '#/hecho' },
+    ])
+    const charm = (await llamar('GET', '/api/charm/inicio'))!.j
+    expect(charm.leer).toBeUndefined()
+    expect(charm.ir).toBeUndefined()
   })
 
   test('inicio sin avisos ni agenda (oficina vieja o apagados): igual responde', async () => {

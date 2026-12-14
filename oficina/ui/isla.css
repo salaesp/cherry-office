@@ -1,79 +1,123 @@
 /* La isla de la app de escritorio (oficina/isla.html, ui/isla.js). La ventana es transparente y del tamaño de la isla
-   abierta: la isla va arriba, en el centro. En Mac es siempre negra (como el notch); el panel de Windows sigue al sistema. */
+   abierta: la isla va arriba, en el centro. Cerrada es una pastilla negra (como el notch); abierta es un panel como los de
+   la barra de menú de la Mac (el Centro de control, los menús de las apps): material translúcido, letra del sistema,
+   grupos redondeados, claro u oscuro según el sistema. En Windows, el mismo panel. */
 html.isla-doc, html.isla-doc body { background: transparent !important; margin: 0; overflow: hidden; height: 100%; }
 html.isla-doc body { -webkit-user-select: none; user-select: none; cursor: default; }
 
-.isla { --isla-ancho: 420px; --isla-alto: 24px; position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center;
-  font-size: calc(13px + var(--mas-letra, 0px)); color: var(--texto); }
+.isla {
+  /* el material y los colores de la Mac (claro) */
+  --m-fondo: rgba(246, 246, 246, .96); --m-borde: rgba(0, 0, 0, .14); --m-brillo: rgba(255, 255, 255, .55);
+  --m-grupo: rgba(255, 255, 255, .62); --m-grupo-borde: rgba(0, 0, 0, .06); --m-hover: rgba(0, 0, 0, .055);
+  --m-texto: rgba(0, 0, 0, .86); --m-suave: rgba(0, 0, 0, .5); --m-sep: rgba(0, 0, 0, .08);
+  --m-acento: #007aff; --m-campo: rgba(0, 0, 0, .045); --m-campo-borde: rgba(0, 0, 0, .1);
+  --m-boton: #fff; --m-boton-borde: rgba(0, 0, 0, .14); --m-sombra: 0 12px 40px rgba(0, 0, 0, .22), 0 2px 8px rgba(0, 0, 0, .1);
+  --isla-ancho: 400px; --isla-alto: 24px;
+  position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center;
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; color: var(--m-texto);
+  -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) {
+  .isla {
+    --m-fondo: rgba(36, 36, 38, .96); --m-borde: rgba(0, 0, 0, .55); --m-brillo: rgba(255, 255, 255, .14);
+    --m-grupo: rgba(255, 255, 255, .07); --m-grupo-borde: rgba(255, 255, 255, .06); --m-hover: rgba(255, 255, 255, .08);
+    --m-texto: rgba(255, 255, 255, .92); --m-suave: rgba(255, 255, 255, .55); --m-sep: rgba(255, 255, 255, .08);
+    --m-acento: #0a84ff; --m-campo: rgba(255, 255, 255, .07); --m-campo-borde: rgba(255, 255, 255, .1);
+    --m-boton: rgba(255, 255, 255, .16); --m-boton-borde: rgba(255, 255, 255, .06); --m-sombra: 0 12px 40px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3);
+  }
+}
 
 /* ---------------- cerrada: la pastilla ---------------- */
 .isla-pastilla { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 6px;
-  background: #000; color: #f5f5f7; box-sizing: border-box; overflow: hidden; cursor: pointer; white-space: nowrap;
+  background: #000; color: #f5f5f7; box-sizing: border-box; overflow: hidden; cursor: pointer; white-space: nowrap; z-index: 2;
   transition: width .22s cubic-bezier(.3,.7,.2,1), opacity .2s, border-radius .2s; }
 .isla-pastilla.escondida { opacity: 0; pointer-events: none; }
-.isla.abierta .isla-pastilla { opacity: 0; pointer-events: none; }
 /* pegada al notch: del alto de la barra, sin redondear arriba; las alas van por fuera del notch */
 .isla-pastilla.en-notch { border-radius: 0 0 12px 12px; padding: 0 10px; justify-content: space-between; }
 .isla-pastilla.en-notch .isla-hueco { flex: 1; }
 .isla-ala { width: 32px; display: flex; align-items: center; justify-content: center; }
-/* en la barra de menú: una pastilla redonda en el centro */
-.isla-pastilla.en-barra { border-radius: 999px; padding: 0 9px 0 3px; min-width: 44px; font-size: 12px; font-weight: 500; }
-.isla-pastilla.en-barra.vacia { padding: 0 3px; min-width: 0; }
+/* en la barra de menú: una pastilla redonda en el centro, con la cara y el nombre (o lo que hay) */
+.isla-pastilla.en-barra { border-radius: 999px; padding: 0 11px 0 3px; font-size: 12.5px; font-weight: 500; letter-spacing: -.01em; }
+.isla.abierta .isla-pastilla.en-barra, .isla.abierta .isla-pastilla.en-notch { background: #000; }
 .isla-texto { display: flex; align-items: center; gap: 5px; }
-.isla-cara { width: 20px; height: 20px; border-radius: 50%; image-rendering: pixelated; background: #2c2c2e; flex: none; object-fit: cover; }
+.isla-cara { width: 20px; height: 20px; border-radius: 50%; image-rendering: pixelated; background: #3a3a3c; flex: none; object-fit: cover; }
 .en-barra .isla-cara { width: 16px; height: 16px; }
 .isla-cara.vacia { display: inline-block; }
-.isla-cuenta { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff9f0a; color: #000; font-weight: 700; font-size: 11px;
+.isla-cuenta { min-width: 16px; height: 16px; padding: 0 5px; border-radius: 8px; background: #ff9f0a; color: #000; font-weight: 700; font-size: 10.5px;
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.isla-cuenta.leer { background: #0a84ff; color: #fff; }
 .isla-num { font-weight: 600; font-size: 12px; color: #c7c7cc; }
 .isla-giro { width: 12px; height: 12px; border-color: rgba(255,255,255,.25); border-top-color: #fff; }
 /* hablando: tres barras que suben y bajan */
-.isla-onda { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
-.isla-onda i { width: 3px; height: 6px; border-radius: 2px; background: #64d2ff; animation: isla-onda .9s ease-in-out infinite; }
-.isla-onda i:nth-child(2) { animation-delay: .15s; }
-.isla-onda i:nth-child(3) { animation-delay: .3s; }
-@keyframes isla-onda { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+.isla-puntos { display: inline-flex; align-items: center; gap: 3px; height: 14px; }
+.isla-puntos i { width: 4px; height: 4px; border-radius: 50%; background: rgba(255, 255, 255, .85); animation: isla-puntos 1.2s ease-in-out infinite; }
+.isla-puntos i:nth-child(2) { animation-delay: .2s; }
+.isla-puntos i:nth-child(3) { animation-delay: .4s; }
+@keyframes isla-puntos { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
 
 /* ---------------- abierta: el panel ---------------- */
-.isla-panel { display: none; width: var(--isla-ancho); max-height: calc(100vh - 16px); box-sizing: border-box; flex-direction: column;
-  background: var(--fondo); border-radius: 22px; overflow: hidden; }
-.isla.abierta .isla-panel { display: flex; animation: isla-bajar .22s cubic-bezier(.3,.7,.2,1); }
-@keyframes isla-bajar { from { opacity: 0; transform: translateY(-10px) scale(.96); } to { opacity: 1; transform: none; } }
-/* Mac: negra como el notch, colgando de arriba */
-.isla.es-notch .isla-panel, .isla.es-barra .isla-panel { background: #000; color: #f5f5f7; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
-.isla.es-notch .isla-panel { border-radius: 0 0 26px 26px; padding-top: var(--isla-alto); transform-origin: top center; }
-.isla.es-barra .isla-panel { margin-top: 3px; transform-origin: top center; }
-/* Windows: el panel con su sombra (la ventana deja un margen para que se vea) */
+.isla-panel { display: none; width: var(--isla-ancho); max-height: calc(100vh - var(--isla-alto) - 24px); box-sizing: border-box; flex-direction: column;
+  margin-top: calc(var(--isla-alto) + 6px); border-radius: 14px; overflow: hidden;
+  /* casi opaco: la ventana es transparente y el navegador no puede desenfocar lo que hay detrás de ella */
+  background: var(--m-fondo);
+  box-shadow: inset 0 0 0 .5px var(--m-brillo), 0 0 0 .5px var(--m-borde), var(--m-sombra); transform-origin: top center; }
+.isla.abierta .isla-panel { display: flex; animation: isla-bajar .2s cubic-bezier(.3,.7,.2,1); }
+@keyframes isla-bajar { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+/* Windows: el panel ocupa la ventana (con un margen para la sombra) */
 .isla.es-panel { padding: 10px; bottom: 0; }
-.isla.es-panel .isla-panel { width: 100%; height: 100%; max-height: none; border: 1px solid var(--separador); box-shadow: 0 10px 30px rgba(0,0,0,.22); border-radius: 14px; }
+.isla.es-panel .isla-panel { width: 100%; height: 100%; max-height: none; margin-top: 0; border-radius: 10px; }
 
-.isla-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 14px 4px; }
-.isla .isla-sec { margin: 10px 0 4px; }
-.isla .isla-sec:first-child { margin-top: 6px; }
-.isla.es-notch .caja, .isla.es-barra .caja { background: #1c1c1e; box-shadow: none; }
-.isla .fila { cursor: pointer; }
-.isla-hora { color: var(--suave); font-variant-numeric: tabular-nums; }
-.isla-mas .fila-tit { color: var(--suave); font-weight: 400; }
-.isla-calma { margin: 14px 4px 6px; color: var(--suave); }
+.isla-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 10px 2px; }
+.isla-sec { margin: 10px 0 0; }
+.isla-tit { margin: 0 0 5px 8px; font-size: 11.5px; font-weight: 600; color: var(--m-suave); letter-spacing: .01em; }
+.isla-grupo { background: var(--m-grupo); border-radius: 10px; box-shadow: inset 0 0 0 .5px var(--m-grupo-borde); overflow: hidden; }
+
+/* las filas de la app, en tamaño Mac: 13 px, renglones de 40, separadores finos, la fila entera se resalta */
+.isla .fila { min-height: 40px; padding: 5px 10px; gap: 10px; color: var(--m-texto); }
+.isla .fila.cmp { min-height: 30px; padding: 3px 10px; gap: 9px; }
+.isla .fila + .fila::before { left: 44px; background: var(--m-sep); height: .5px; }
+.isla .fila.cmp + .fila::before, .isla .fila + .fila.cmp::before { left: 39px; }
+.isla .fila.tocable:hover { background: var(--m-hover); }
+.isla .fila.tocable:active { background: var(--m-hover); }
+.isla .fila > .fila-marca { width: 24px; height: 24px; border-radius: 6px; background: transparent; }
+.isla .fila > .fila-marca.ico { background: var(--m-campo); color: var(--m-suave); }
+.isla .fila.cmp > .fila-marca { width: 20px; height: 20px; border-radius: 5px; }
+.isla .fila > .fila-marca.ico svg { width: 13px; height: 13px; }
+.isla .fila > .fila-txt > .fila-tit { font-size: 13px; font-weight: 500; }
+.isla .fila > .fila-txt > .fila-sub { font-size: 11.5px; color: var(--m-suave); }
+.isla .fila.cmp > .fila-txt > .fila-tit { font-weight: 400; }
+.isla .insignia { font-size: 11px; padding: 1px 7px; }
+.isla-hora { color: var(--m-suave); font-size: 12px; font-variant-numeric: tabular-nums; }
+.isla-mas .fila-tit { color: var(--m-suave) !important; font-weight: 400 !important; }
+.isla-calma { margin: 14px 8px 6px; color: var(--m-suave); }
+
+/* botones como los de la Mac: chicos, con borde fino; el principal, del color de acento */
+.isla .btn.chico { height: 22px; padding: 0 10px; border-radius: 6px; font: 500 12px/1 inherit; font-family: inherit; color: var(--m-texto);
+  background: var(--m-boton); border: 0; box-shadow: 0 0 0 .5px var(--m-boton-borde), 0 1px 1px rgba(0,0,0,.06); }
+.isla .btn.chico.primario { background: var(--m-acento); color: #fff; box-shadow: none; }
+.isla .btn.chico:hover { filter: brightness(.97); }
 
 /* la charla: la última pregunta y lo que va contestando */
-.isla-charla { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 6px; -webkit-user-select: text; user-select: text; }
-.isla-charla .msg { max-width: 92%; }
-.isla-charla .msg.a { white-space: pre-wrap; max-height: 260px; overflow-y: auto; }
-.isla.es-notch .isla-charla .msg.a, .isla.es-barra .isla-charla .msg.a { background: #1c1c1e; }
-.isla-pensando { display: flex; align-items: center; gap: 6px; color: var(--suave); }
-.isla-error { color: var(--peligro); }
-.isla-seguir { display: flex; gap: 14px; padding: 0 4px; }
+.isla-charla { display: flex; flex-direction: column; gap: 6px; margin: 12px 2px 4px; -webkit-user-select: text; user-select: text; }
+.isla-charla .msg { max-width: 90%; padding: 6px 11px; border-radius: 15px; font-size: 13px; line-height: 1.4; }
+.isla-charla .msg.u { background: var(--m-acento); color: #fff; }
+.isla-charla .msg.a { white-space: pre-wrap; max-height: 240px; overflow-y: auto; background: var(--m-grupo); color: var(--m-texto); box-shadow: inset 0 0 0 .5px var(--m-grupo-borde); }
+.isla-pensando { display: flex; align-items: center; gap: 6px; color: var(--m-suave) !important; }
+.isla-error { color: #ff453a !important; }
+.isla-seguir { display: flex; gap: 14px; padding: 0 6px; font-size: 12px; }
 
-.isla-redactar { padding: 6px 12px 4px; }
-/* en un renglón: el texto y el botón de mandar al lado (la isla es chica) */
-.isla-redactar .redactar-caja { display: flex; align-items: flex-end; gap: 4px; padding: 4px 4px 4px 8px; border-radius: 22px; min-height: 0; }
-.isla-redactar .redactar-caja textarea, .isla-redactar .redactar-caja textarea:focus { min-height: 36px; padding: 8px 6px; }
+/* el campo: como el de Spotlight, en una línea, con el botón de mandar adentro */
+.isla-redactar { padding: 10px 10px 4px; }
+.isla-redactar .redactar-caja { display: flex; align-items: center; gap: 4px; padding: 3px 3px 3px 6px; min-height: 0; border-radius: 9px;
+  background: var(--m-campo); border: 0; box-shadow: inset 0 0 0 .5px var(--m-campo-borde); }
+.isla-redactar .redactar-caja:focus-within { box-shadow: inset 0 0 0 .5px var(--m-campo-borde), 0 0 0 3px color-mix(in srgb, var(--m-acento) 35%, transparent); border: 0; }
+.isla-redactar .redactar-caja textarea, .isla-redactar .redactar-caja textarea:focus { min-height: 26px; padding: 5px 4px; margin: 0; align-self: center; font: 13px/1.3 inherit; font-family: inherit; color: var(--m-texto); }
+.isla-redactar textarea::placeholder { color: var(--m-suave); }
 .isla-redactar .redactar-barra { padding: 0; }
-.isla.es-notch .redactar-caja, .isla.es-barra .redactar-caja { background: #1c1c1e; border-color: #2c2c2e; }
-.isla-redactar textarea { font: inherit; color: inherit; }
+.isla-redactar .redactar-barra .redactar-accion { width: 24px; min-width: 24px; height: 24px; padding: 0; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--m-acento); border: 0; color: #fff; }
+.isla-redactar .redactar-barra .redactar-accion svg { width: 13px; height: 13px; stroke-width: 2.2; }
 
-.isla-pie { display: flex; align-items: center; justify-content: space-between; padding: 4px 18px 12px; color: var(--suave); font-size: 12px; }
-.isla .rep-link { border: 0; background: none; padding: 0; font: inherit; color: var(--texto); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.isla-pie .rep-link { color: inherit; }
-.isla-pie kbd { font: inherit; font-weight: 600; color: var(--texto); }
+.isla-pie { display: flex; align-items: center; justify-content: space-between; padding: 2px 16px 10px; color: var(--m-suave); font-size: 11.5px; }
+.isla .rep-link { border: 0; background: none; padding: 0; font: inherit; color: var(--m-acento); cursor: pointer; }
+.isla .rep-link:hover { text-decoration: underline; }
+.isla-pie kbd { font: inherit; font-weight: 600; color: var(--m-texto); }
