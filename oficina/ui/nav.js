@@ -195,7 +195,7 @@ App.Nav = (function () {
     app.classList.toggle('en-seccion', sec !== 'oficina');
     app.setAttribute('data-seccion', sec);
     /* la oficina sigue viva detrás de las secciones; solo en el celular (donde el panel la tapa entera) se pausa */
-    if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar(sec !== 'oficina' && App.angosto());
+    if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar((sec !== 'oficina' && App.angosto()) || !!(App.pixel && !App.pixel.ver()));
     marcarDetalle();
     pintarLista();
   }
@@ -354,6 +354,8 @@ App.Nav = (function () {
       /* modo celular: sin oficina ni pantallas de la compu; la Bandeja abre directo en Hoy (que junta todo lo que espera) */
       if (App.movil && deLaCompu(r)) { empujar('#/bandeja/hoy', true); r = leer(); }
       if (App.movil && r.sec === 'bandeja' && !r.a) { empujar('#/bandeja/hoy', true); r = leer(); }
+      /* sin la oficina pixel (App.pixel), la maqueta no se ve: su lugar lo toma Hablar */
+      if (!App.movil && r.sec === 'oficina' && App.pixel && !App.pixel.ver()) { empujar('#/hablar', true); r = leer(); }
       /* #/hablar: la charla con la secretaría (Hablar). Sin secretaría, la lista de Equipo */
       if (r.sec === 'hablar') {
         var sh = App.secretaria && App.secretaria();

@@ -231,3 +231,10 @@
 .lat-ayuda { margin: 0 4px; }
 .relacionado .fila.sel, .relacionado .fila.sel:hover { background: var(--seleccion); }
 .relacionado .fila-tit > svg { width: 13px; height: 13px; color: var(--tenue); vertical-align: -2px; margin-right: 4px; }
+
+/* ---------------- sin la oficina pixel (App.pixel, Ajustes › General) ----------------
+   La maqueta, su rótulo y la pista no se ven: la ventana queda sola sobre el fondo, y no hay nada detrás que cerrar. */
+html.sin-pixel:not(.modo-movil) .vista { background: var(--fondo); }
+html.sin-pixel:not(.modo-movil) .lienzo, html.sin-pixel:not(.modo-movil) .marca, html.sin-pixel:not(.modo-movil) .pista,
+html.sin-pixel:not(.modo-movil) .carga-oficina { display: none !important; }
+html.sin-pixel:not(.modo-movil) .ventana-cerrar { display: none; }

@@ -719,12 +719,23 @@ App.Ajustes = (function () {
   }
   /* General: lo de la oficina y, plegado al pie, exportar, mudanza y borrar (lo que antes era «Avanzado») */
   function generalYAvanzado(crear) {
-    juntar('General', [function (c) { App.editarOficina(c); }, islaAjustes, function (c) {
+    juntar('General', [function (c) { App.editarOficina(c); }, pixelAjustes, islaAjustes, function (c) {
       var hj = c({});
       var adentro = bloques();
       hj.cuerpo.appendChild(h('details.aj-detalle', h('summary', 'Exportar, mudanza, tiempos y borrar'), adentro));
       avanzado(function () { return { enVentana: true, cuerpo: adentro, pie: hj.pie, titulo: function () {}, cerrar: hj.cerrar, empujar: hj.empujar }; });
     }])(crear);
+  }
+  /* «Mostrar la oficina pixel» (App.pixel): la maqueta del edificio de fondo. Solo en la compu; vale en este dispositivo. */
+  function pixelAjustes(c) {
+    if (App.movil || !App.pixel) return;
+    var hj = c({});
+    var sw = App.interruptor(App.pixel.ver(), function (si) {
+      App.pixel.poner(si);
+      if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar(!si);
+      App.guardado(si ? 'La oficina pixel queda de fondo.' : 'Sin la oficina pixel: la app abre en Hablar.');
+    }, 'Mostrar la oficina pixel');
+    hj.cuerpo.appendChild(grupo(null, [App.ajuste('Mostrar la oficina pixel', 'El edificio con el equipo trabajando, de fondo. Apagado, la app abre en Hablar.', sw)], 'Vale en esta compu.'));
   }
   /* La isla de la app de escritorio (desktop/src/isla.ts): en Mac, prenderla y en qué pantalla va; en Windows, el panel
      de la bandeja. Lo guarda la app (isla.json en la compu), no la oficina: vale solo en esta compu. Sin app, nada. */

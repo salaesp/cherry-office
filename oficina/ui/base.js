@@ -180,6 +180,20 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     }
   };
 
+  /* ---------------- la oficina pixel ----------------
+     En la compu, la maqueta del edificio de fondo se puede apagar (Ajustes › General › Mostrar la oficina pixel): sin ella
+     la app abre en Hablar, cerrar una ventana vuelve a Hablar y la maqueta no se dibuja. Va por dispositivo (localStorage)
+     y viene apagada; html.sin-pixel la esconde (dock.css). En el celular nunca se ve. */
+  var CLAVE_PIXEL = 'oficina.pixel';
+  App.pixel = {
+    ver: function () { try { return localStorage.getItem(CLAVE_PIXEL) === '1'; } catch (e) { return false; } },
+    poner: function (si) {
+      try { if (si) localStorage.setItem(CLAVE_PIXEL, '1'); else localStorage.removeItem(CLAVE_PIXEL); } catch (e) { /* */ }
+      document.documentElement.classList.toggle('sin-pixel', !si);
+    }
+  };
+  document.documentElement.classList.toggle('sin-pixel', !App.pixel.ver());
+
   /* ---------------- DOM ---------------- */
   /* h('div.clase', {onclick, title, ...}, hijos...) — los textos van siempre como texto, nunca como HTML */
   function h(sel, attrs) {
