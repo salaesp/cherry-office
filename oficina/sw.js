@@ -12,7 +12,7 @@
    Además (fase 3) muestra los avisos push que manda la oficina (backend/src/push.ts) y, al tocarlos, abre la app en lo
    que corresponde; un permiso se puede contestar desde el aviso (Permitir / No) donde el sistema muestra botones. */
 'use strict';
-var CACHE = 'oficina-ui-v2';
+var CACHE = 'oficina-ui-v3';
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (ev) {
@@ -88,14 +88,20 @@ function versionado(req, url) {
 var frescaHasta = 0;
 self.addEventListener('message', function (ev) { if (ev.data === 'fresca') frescaHasta = Date.now() + 20000; });
 
+/* la página se guarda siempre bajo una sola clave: la app de Android la abre con muchas variantes de ?… (avisosApp, avisosId…)
+   y, buscando sin mirar el ?…, salía la variante guardada primero, que podía ser de semanas atrás (con estilos y scripts viejos) */
+var PAGINA = '/__pagina';
 function guardarYDevolver(req, res) {
-  if (res.ok) { var copia = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copia); }); }
+  if (res.ok) {
+    var copia = res.clone();
+    caches.open(CACHE).then(function (c) { c.put(req.mode === 'navigate' ? PAGINA : req, copia); });
+  }
   /* con la app de escritorio cerrada, `tailscale serve` contesta 502: es lo mismo que no tener conexión */
   if (res.status >= 502 && res.status <= 504) throw new Error('sin oficina');
   return res;
 }
 function deLaCopia(req) {
-  return caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then(function (r) {
+  return caches.match(req.mode === 'navigate' ? PAGINA : req).then(function (r) {
     if (r) return r;
     if (req.mode === 'navigate') return new Response(SIN_RED, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     return Response.error();
@@ -110,7 +116,7 @@ function pagina(req, ev) {
     var listo = false;
     var usar = function (r) { if (!listo) { listo = true; res(r); } };
     var reloj = setTimeout(function () {
-      caches.match(req, { ignoreSearch: true }).then(function (c) { if (c) usar(c); });
+      caches.match(PAGINA).then(function (c) { if (c) usar(c); });
     }, 200);
     red.then(function (r) { clearTimeout(reloj); usar(r); }, function () { clearTimeout(reloj); deLaCopia(req).then(usar); });
   });
