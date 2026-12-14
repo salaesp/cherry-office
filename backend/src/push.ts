@@ -247,7 +247,8 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const quien = ag ? nombre(ag) : 'Un agente'
     let m: Omit<Mensaje, 'tag'> | undefined
     // «te respondió» trae lo que entregó esa charla (esas entregas no suenan aparte): se contesta o se marca leída desde el aviso
-    if (tipo === 'respuesta') m = { titulo: `${quien} te respondió`, texto, url: `${base}/equipo/${encodeURIComponent(ag)}${a.ref ? '/' + encodeURIComponent(String(a.ref)) : ''}`,
+    // la charla que respondió, como hilo: con «Hablar en hilos» se abre en Hablar; si no, la interfaz lleva a su charla (nav.js)
+    if (tipo === 'respuesta') m = { titulo: `${quien} te respondió`, texto, url: ag && a.ref ? `${base}/hablar/hilo/${encodeURIComponent(ag)}/${encodeURIComponent(String(a.ref))}` : `${base}/equipo/${encodeURIComponent(ag)}`,
       ...(ag && a.ref ? { botones: [{ id: 'leida', titulo: 'Marcar como leída' }, { id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }] } : {}) }
     else if (tipo === 'error') m = { titulo: `${quien} no pudo responder`, texto, url: `${base}/equipo/${encodeURIComponent(ag)}` }
     else if (tipo === 'tarea') m = { titulo: `${quien} terminó una tarea`, texto, url: `${base}/trabajo/tareas` }
@@ -286,7 +287,7 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     // si queda lugar, «Contestar» escribiendo (como en la app: le llega en esa charla)
     const contestar: Boton[] = visibles.length < 3 && typeof t.session === 'string' && t.session && ag ? [{ id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }] : []
     out.set(`pregunta:${t.id}`, { titulo: `${ag ? nombre(ag) : 'Un agente'} te pregunta`, texto: String(t.texto ?? '').slice(0, 300),
-      url: ag ? `${base}/equipo/${encodeURIComponent(ag)}${typeof t.session === 'string' && t.session ? '/' + t.session : ''}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
+      url: ag ? (typeof t.session === 'string' && t.session ? `${base}/hablar/hilo/${encodeURIComponent(ag)}/${encodeURIComponent(t.session)}` : `${base}/equipo/${encodeURIComponent(ag)}`) : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
       botones: [...visibles.map((o, i) => ({ id: `opcion-${i}`, titulo: String(o.texto ?? '').slice(0, 40) })), ...contestar] })
   }
   // lo que dejó una respuesta que ya avisa «X te respondió» (una tarjeta, un cambio para aprobar) no vuelve a sonar como

@@ -35,7 +35,11 @@ App.Avisos = (function () {
     var abierto = App.Agente && App.Agente.actual && App.Agente.actual();
     var panel = App.modoDerecho && App.modoDerecho() === 'agente';
     var reunion = App.Reunion && App.Reunion.abierta && App.Reunion.abierta();
+    var alLado = App.Agente && App.Agente.hiloAlLado && App.Agente.hiloAlLado();   // Hablar en hilos: el hilo abierto al costado
     return avs.filter(function (a) {
+      if (alLado && a.tipo === 'respuesta' && a.agente === alLado.agente && String(a.ref || '') === alLado.sid && guardado(a)) {
+        App.api.post('/api/avisos/visto', { id: a.id }).catch(function () {}); return false;
+      }
       if (reunion && a.tipo === 'reunion' && a.ref === reunion) { App.api.post('/api/avisos/visto', { id: a.id }).catch(function () {}); return false; }
       if (panel && abierto && a.agente === abierto && guardado(a) && (a.tipo === 'respuesta' || a.tipo === 'error')
         && !(a.tipo === 'respuesta' && a.ref && App.Agente.sesion && a.ref !== App.Agente.sesion(abierto))) { visto({ agente: abierto }); return false; }
@@ -79,6 +83,8 @@ App.Avisos = (function () {
     if (App.ordenarEquipo) App.ordenarEquipo();
     /* y en la lista de charlas de la persona abierta, el punto va en la charla que respondió */
     if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');
+    /* y en Hablar con hilos, el número de «Hilos» y el punto de cada hilo */
+    if (App.Agente && App.Agente.alCambiarNuevos) App.Agente.alCambiarNuevos();
   }
   /* la charla de `agente` que te respondió y no viste: {sid, t (ms)} o null */
   function charlaSinLeer(agente) {
@@ -153,6 +159,11 @@ App.Avisos = (function () {
   if (App.on) App.on('actividad', function (r) { aplicar(r.avisos || []); });
 
   return { abrir: abrir, siguiente: siguiente, insignia: insignia, titulo: titulo, marcarEquipo: marcarLateral, vistoAgente: function (id) { return visto({ agente: id }); }, charlaSinLeer: charlaSinLeer,
+    /* Hablar en hilos: abriste ese hilo, ya lo viste */
+    vistoCharla: function (agente, sid) {
+      lista.filter(function (a) { return a.tipo === 'respuesta' && a.agente === agente && String(a.ref || '') === sid && guardado(a); })
+        .forEach(function (a) { visto({ id: a.id }); });
+    },
     // si el aviso todavía no llegó, lo apaga filtrar() cuando llegue (el panel sigue abierto)
     vistoReunion: function (id) { if (lista.some(function (a) { return a.id === 'reunion:' + id; })) visto({ id: 'reunion:' + id }); },
     lista: function () { return lista; } };

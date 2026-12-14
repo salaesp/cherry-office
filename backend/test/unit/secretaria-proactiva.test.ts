@@ -28,6 +28,10 @@ describe('configuración proactiva', () => {
     expect(decodificarSecretaria(base, o, ['whatsapp']).enHablar).toBeUndefined()
     expect(decodificarSecretaria({ ...base, enHablar: false }, o, ['whatsapp'])).not.toHaveProperty('enHablar')
     expect(decodificarSecretaria({ ...base, enHablar: true }, o, ['whatsapp']).enHablar).toBe(true)
+    // Hablar en hilos: lo mismo
+    expect(decodificarSecretaria(base, o, ['whatsapp'])).not.toHaveProperty('hilos')
+    expect(decodificarSecretaria({ ...base, hilos: false }, o, ['whatsapp'])).not.toHaveProperty('hilos')
+    expect(decodificarSecretaria({ ...base, hilos: true }, o, ['whatsapp']).hilos).toBe(true)
     for (const tope of [-1, 51, 2.5, 'x']) expect(() => decodificarSecretaria({ ...base, tope }, o, ['whatsapp'])).toThrow(/por día/)
     for (const reglas of ['x', [{ tipo: 'otra', texto: 'a' }], [{ tipo: 'urgente', texto: '' }], [{ tipo: 'urgente', texto: 'x'.repeat(301) }], Array.from({ length: 31 }, () => ({ tipo: 'callar', texto: 'a' }))]) {
       expect(() => decodificarSecretaria({ ...base, reglas }, o, ['whatsapp'])).toThrow(/regla/i)
@@ -196,5 +200,13 @@ describe('resumen de la mañana', () => {
     expect((await llamar(b, 'GET', '/api/secretaria')).obj.config).toMatchObject({ enHablar: true, tope: 3, antes: false })
     await llamar(b, 'PUT', '/api/secretaria', { enHablar: false })
     expect((await llamar(b, 'GET', '/api/secretaria')).obj.config.enHablar).toBeUndefined()
+    // Hablar en hilos: igual, y prender uno no toca el otro
+    await llamar(b, 'PUT', '/api/secretaria', { hilos: true })
+    await llamar(b, 'PUT', '/api/secretaria', { tope: 4 })
+    const conHilos = (await llamar(b, 'GET', '/api/secretaria')).obj.config
+    expect(conHilos).toMatchObject({ hilos: true, tope: 4 })
+    expect(conHilos.enHablar).toBeUndefined()
+    await llamar(b, 'PUT', '/api/secretaria', { hilos: false })
+    expect((await llamar(b, 'GET', '/api/secretaria')).obj.config.hilos).toBeUndefined()
   })
 })

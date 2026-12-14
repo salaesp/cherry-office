@@ -172,7 +172,11 @@ describe('push', () => {
     })
     expect(m.get('pregunta:42')).toMatchObject({ titulo: 'Patricia te pregunta', tag: 'pregunta-42', agente: { nombre: 'Patricia', color: '#8a5fbf' },
       botones: [{ id: 'opcion-0', titulo: 'Formal' }, { id: 'opcion-1', titulo: 'Cercano' }, { id: 'opcion-2', titulo: 'Divertido' }] })
+    expect(m.get('pregunta:42')!.url).toBe('/?movil=1#/equipo/pato')   // sin charla: a la del agente
     expect(m.get('esperan:1')!.titulo).toBe('Te esperan en la Bandeja') // la delegación propuesta
+    // con su charla, el aviso lleva a ese hilo (la interfaz lo abre en Hablar o, sin hilos, en su charla)
+    const conCharla = queAvisar({ avisos: [], permisos: [], teEsperan: 1 }, nombre, { preguntas: [{ id: 44, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '¿Va?', session: 's9' }] })
+    expect(conCharla.get('pregunta:44')!.url).toBe('/?movil=1#/hablar/hilo/pato/s9')
     expect(m.get('entrega:17')).toMatchObject({ titulo: 'Sofía dejó «Informe de gastos»', texto: 'Subieron un 12 %', tag: 'entrega-17' })
     expect(m.get('entrega:17')!.botones).toEqual([{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }])
     // el informe es para leer: va al canal sin sonido y no suma a la cuenta, que son las dos que piden algo
@@ -206,7 +210,7 @@ describe('push', () => {
       entregas: [{ id: 5, estado: 'sin_revisar', agente: 'marce', origen: 'chat', sid: 's1', titulo: 'armame el resumen', archivos: ['a.md'] },
         { id: 6, estado: 'sin_revisar', agente: 'lu', origen: 'encargo', titulo: 'Presupuesto' }] })
     expect([...m.keys()]).toEqual(['aviso:12:Listo, dejé el archivo', 'entrega:6'])
-    expect(m.get('aviso:12:Listo, dejé el archivo')).toMatchObject({ tag: 'aviso-12', url: '/?movil=1#/equipo/marce/s1',
+    expect(m.get('aviso:12:Listo, dejé el archivo')).toMatchObject({ tag: 'aviso-12', url: '/?movil=1#/hablar/hilo/marce/s1',
       botones: [{ id: 'leida', titulo: 'Marcar como leída' }, { id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }] })
     expect(m.get('entrega:6')!.canal).toBe('entregas')
   })

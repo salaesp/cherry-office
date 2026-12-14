@@ -76,6 +76,9 @@ export type SecretariaCfg = {
   /** El buen día también como mensaje suyo en Hablar (lienzo «Hablar: Clara te escribe con acciones embebidas», paso 1).
    *  Solo se guarda prendido; apagado de entrada. No cambia nada del resumen: sigue saliendo como entrega en Hecho. */
   enHablar?: boolean
+  /** Hablar en hilos (paso 2): Hablar junta todas las charlas, cada tema y cada charla con otro agente es un hilo. Solo se
+   *  guarda prendido; apagado de entrada. No cambia ninguna charla: es otra forma de verlas. */
+  hilos?: boolean
 }
 export const resumenPorDefecto = '08:30'
 export const topePorDefecto = 5
@@ -191,7 +194,7 @@ export function decodificarSecretaria(v: unknown, o: Oficina, ids: string[]): Se
   }
   return {
     agente, activa: v.activa !== false, ...(franja ? { franja } : {}), reporteVacio: v.reporteVacio === true, reporte, fuentes, ...(v.propuestas === 'reporte' ? { propuestas: 'reporte' as const } : {}),
-    resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas, ...(v.enHablar === true ? { enHablar: true } : {}),
+    resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas, ...(v.enHablar === true ? { enHablar: true } : {}), ...(v.hilos === true ? { hilos: true } : {}),
   }
 }
 
@@ -1769,6 +1772,7 @@ export class SecretariaRouter implements SubRouter {
         tope: b.tope ?? previa?.tope,
         reglas: b.reglas ?? previa?.reglas,
         enHablar: b.enHablar ?? previa?.enHablar,
+        hilos: b.hilos ?? previa?.hilos,
       }
       const cfg = decodificarSecretaria(nueva, act.oficina, this.sec.ids)
       // los chats que se eligen acá quedan elegidos también en Ajustes › Conectores › WhatsApp (se guardan desde ahora)

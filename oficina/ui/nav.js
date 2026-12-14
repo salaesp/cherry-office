@@ -359,7 +359,16 @@ App.Nav = (function () {
       /* #/hablar: la charla con la secretaría (Hablar). Sin secretaría, la lista de Equipo */
       if (r.sec === 'hablar') {
         var sh = App.secretaria && App.secretaria();
-        empujar(sh ? '#/equipo/' + encodeURIComponent(sh.id) + (r.a ? '/' + r.a : '') : '#/equipo', true); r = leer();
+        /* #/hablar/hilo/<agente>/<sesión> (los avisos de «te respondió» y «te pregunta», la isla): con «Hablar en hilos»,
+           Hablar con ese hilo abierto; si no, la charla de ese agente, como antes */
+        var ph = (location.hash || '').replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
+        if (r.a === 'hilo' && ph[2]) {
+          if (sh && App.Agente && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos() && App.agente(ph[2])) {
+            App.Agente.abrirHiloEnHablar(ph[2], ph[3] || '');
+            empujar('#/equipo/' + encodeURIComponent(sh.id), true);
+          } else empujar('#/equipo/' + encodeURIComponent(ph[2]) + (ph[3] ? '/' + encodeURIComponent(ph[3]) : ''), true);
+        } else empujar(sh ? '#/equipo/' + encodeURIComponent(sh.id) + (r.a ? '/' + r.a : '') : '#/equipo', true);
+        r = leer();
       }
       /* rutas viejas: «Entregas» vivía en Archivos; ahora es Hecho */
       if (r.sec === 'archivos' && r.a === 'entregables') { empujar('#/hecho' + (r.b ? '/' + r.b : ''), true); r = leer(); }
@@ -1177,6 +1186,8 @@ App.Nav = (function () {
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, precargarCharlas: precargarCharlas, ladoPersona: ladoPersona,
     /* «Hablar» (agente.js): las charlas anteriores de la secretaría van arriba de la abierta, una tras otra */
     charlasDe: function (id) { return sesiones ? charlasDe(id) : null; }, cargarCharlas: cargarSesiones, tituloDe: titulo,
+    /* «Hablar en hilos» (agente.js): todas las charlas, de todos, son los hilos de Hablar */
+    todasLasSesiones: function () { return sesiones ? sesiones.slice() : null; },
     todasLasCharlas: todasLasCharlas, ultimaCharla: ultimaCharla, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

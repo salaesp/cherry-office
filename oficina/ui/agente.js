@@ -697,7 +697,7 @@
     if (foco) tareaFoco = foco;
     var mismo = actual === id;
     ladoMovil = false;   // celular: elegir una charla (o volver a abrirla) muestra la charla, no los detalles
-    if (!mismo) { sesionFija = null; lado = 'detalles'; ladoFiltro = ''; visor = null; }
+    if (!mismo) { sesionFija = null; lado = 'detalles'; ladoFiltro = ''; visor = null; hiloLado = null; hiloDom = null; }
     actual = id; pestana = pest || (mismo ? pestana : 'chat');
     /* en la compu la ficha va al costado de la charla */
     if (esCompu() && pestana !== 'chat') { lado = pestana; pestana = 'chat'; }
@@ -742,6 +742,7 @@
   /* cambia lo que muestra la columna del costado sin rearmar la charla */
   function verLado(cual) {
     lado = cual || 'detalles'; ladoFiltro = '';
+    if (lado !== 'hilo') { hiloLado = null; hiloDom = null; }
     if (!esCompu()) {
       /* celular: los detalles (y cada lista adentro) dejan una entrada en el historial, así Atrás vuelve un paso */
       var st = history.state && history.state.lado ? history.state : null;
@@ -792,7 +793,7 @@
      historial, si nadie navegó mientras tanto */
   function cerrarLadoMovil(porHistorial) {
     if (porHistorial !== true) setTimeout(function () { var st = history.state; if (st && st.lado && st.n > 0) history.go(-st.n); }, 0);
-    ladoMovil = false; lado = 'detalles'; ladoFiltro = '';
+    ladoMovil = false; lado = 'detalles'; ladoFiltro = ''; hiloLado = null; hiloDom = null;
     var der = App.dom.derecho;
     Array.prototype.forEach.call(der.querySelectorAll(':scope > aside.relacionado'), function (x) { x.remove(); });
     der.classList.remove('lado-movil'); der.removeAttribute('data-lado');
@@ -800,6 +801,7 @@
   function pintarSoloLado() {
     var a = App.agente(actual), der = App.dom.derecho;
     if (!a || App.modoDerecho() !== 'agente') return;
+    hiloValido(a);
     if (esCompu() ? !der.hasAttribute('data-charla-compu') : !(ladoMovil && pestana === 'chat')) return;
     if (esCompu() && !conColumna()) quitarColumnas(); else { if (esCompu()) der.classList.add('con-relacionado'); ponerColumnas(a); }
     var db = der.querySelector('.detalles-btn'); if (db) db.setAttribute('aria-pressed', String(conColumna()));
@@ -886,7 +888,12 @@
         h('div.det-perfil-txt', h('div.det-perfil-nom', a.nombre), h('div.det-perfil-rol', subAgente(a)))),
       h('button.btn.det-perfil-editar', { type: 'button', title: titulo, onclick: editar }, App.icono('lapiz'), 'Editar perfil'));
   }
+  function hiloValido(a) {
+    if (lado === 'hilo' && !(hiloLado && a && enHablar(a) && hilosPrendido())) { lado = 'detalles'; hiloLado = null; hiloDom = null; }
+  }
   function columnaLado(a) {
+    /* el hilo va solo en Hablar, con los hilos prendidos (si no, o si ya no hay hilo, los detalles) */
+    if (lado === 'hilo') return columnaHilo();
     var caja = h('aside.relacionado');
     if (lado === 'detalles') {
       var cuerpoDet = App.Nav.relacionado(a.id);
@@ -1084,6 +1091,219 @@
     });
     return caja;
   }
+  /* ---------- Hablar en hilos (lienzo «Hablar: Clara te escribe…», página «Hilos y lo que falta», paso 2) ----------
+     Con «Hablar en hilos» prendido (Ajustes › Secretaría), Hablar es un solo lugar con todas las charlas: cada tema de la
+     secretaría y cada charla con otro agente es un hilo. En el canal, los hilos anteriores van plegados (quién, de qué,
+     cuándo y cuántos mensajes) y el tema de ahora queda abierto abajo, como siempre. Arriba, «Canal · Hilos»: en Hilos,
+     la lista de todos, con lo que tiene algo nuevo. Tocar un hilo lo abre en la columna del costado (compu) o encima, a
+     pantalla completa (celular), con su campo para contestar. Los hilos son las mismas charlas de siempre: no se migra
+     nada, Equipo sigue mostrando las de cada uno y apagarlo deja Hablar como estaba. */
+  function hilosPrendido() {
+    var c = App.E && App.E.oficina && App.E.oficina.secretaria;
+    return !!(c && c.hilos);
+  }
+  var hilosVista = 'canal';   // 'canal' | 'hilos': la pestaña de arriba de Hablar
+  var hiloLado = null;        // {agente, sid, msgs, esperando, error}: el hilo abierto al costado (compu) o encima (celular)
+  var hiloDom = null;         // {lista, cuerpo}: dónde se pinta el hilo abierto
+  var hiloPedido = null;      // {agente, sid}: un hilo pedido por ruta (#/hablar/hilo/…, el aviso), para cuando se abra Hablar
+  var HILOS_CANAL = 6, hilosCanalN = {}, HILOS_LISTA = 40, hilosListaN = HILOS_LISTA;
+  /* todas las charlas de la oficina con alguien que sigue estando, la más reciente primero (null mientras se traen) */
+  function todosLosHilos(id) {
+    var todas = App.Nav.todasLasSesiones ? App.Nav.todasLasSesiones() : null;
+    if (!todas) { if (App.Nav.cargarCharlas) App.Nav.cargarCharlas().then(function () { repintar(id); }); return null; }
+    return todas.filter(function (s) { return App.agente(s.agente); }).sort(function (x, y) { return (y.ts || 0) - (x.ts || 0); });
+  }
+  function hiloSinLeer(s) {
+    var nl = App.Avisos && App.Avisos.charlaSinLeer ? App.Avisos.charlaSinLeer(s.agente) : null;
+    return !!(nl && nl.sid === s.session);
+  }
+  /* desde cuándo te espera la respuesta sin leer de ese hilo (s, en segundos), o 0 */
+  function desdeSinLeer(s) {
+    var nl = App.Avisos && App.Avisos.charlaSinLeer ? App.Avisos.charlaSinLeer(s.agente) : null;
+    return nl && nl.sid === s.session ? Math.round((nl.t || 0) / 1000) || s.ts || 0 : 0;
+  }
+  function hilosNuevos() {
+    var todas = App.Nav.todasLasSesiones ? App.Nav.todasLasSesiones() : null;
+    return (todas || []).filter(function (s) { return App.agente(s.agente) && hiloSinLeer(s); }).length;
+  }
+  function tituloHilo(s) {
+    var t = temaTitulo[s.session] || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo) || '';
+    t = String(t).replace(/\s+/g, ' ').trim();
+    return t.length > 70 ? t.slice(0, 68).trim() + '…' : t || 'Charla';
+  }
+  /* los hilos plegados del canal (sin el tema de ahora), el más viejo arriba, y si quedan más para «Ver lo anterior» */
+  function hilosDelCanal(id) {
+    var todas = todosLosHilos(id);
+    if (!todas) return { lista: [], mas: false };
+    var otras = todas.filter(function (s) { return s.session !== sesiones[id]; });
+    var n = hilosCanalN[id] || HILOS_CANAL;
+    return { lista: otras.slice(0, n).reverse(), mas: otras.length > n };
+  }
+  /* un hilo plegado: la cara de quien habla, su nombre y cuándo, de qué se trata y cuántos mensajes (o «Te respondió») */
+  function filaHilo(s, alTocar) {
+    var ag = App.agente(s.agente); if (!ag) return null;
+    var nuevo = hiloSinLeer(s), abierto = !!(hiloLado && hiloLado.sid === s.session), n = s.n || 0;
+    var sec = App.secretaria && App.secretaria(), rol = sec && sec.id === ag.id ? '' : ag.rol || '';
+    return h('button.hilo-fila' + (nuevo ? '.sin-leer' : '') + (abierto ? '.abierto' : ''), { type: 'button', 'data-sid': s.session,
+      'aria-label': 'Abrir el hilo «' + tituloHilo(s) + '» con ' + ag.nombre, onclick: alTocar || function () { abrirHiloLado(s.agente, s.session); } },
+      App.retratoImg(ag, 'retrato', 64),
+      h('span.hilo-fila-txt',
+        h('span.hilo-fila-cab', h('span.hilo-fila-nom', ag.nombre), rol ? h('span.hilo-fila-rol', rol) : null, h('span.hilo-fila-cuando', cuandoTema(s.ts))),
+        h('span.hilo-fila-tit', tituloHilo(s)),
+        h('span.hilo-fila-n', nuevo ? [h('span.punto-nuevo'), 'Te respondió · ' + cuandoTema(desdeSinLeer(s)) + ' ›'] : (n === 1 ? '1 mensaje' : n + ' mensajes') + ' ›')));
+  }
+  /* la pestaña «Hilos»: todos, el que se movió último arriba. El tema de ahora lleva al canal */
+  function pintarListaHilos(a, lista) {
+    var todas = todosLosHilos(a.id);
+    if (!todas) { lista.appendChild(App.cargando('Trayendo los hilos…')); return; }
+    if (!todas.length) { lista.appendChild(h('div.ayuda.hilos-vacio', 'Todavía no hay hilos. Cada tema que hables acá, y cada charla con alguien del equipo, aparece en esta lista.')); return; }
+    var nuevos = todas.filter(hiloSinLeer).length;
+    /* lo sin leer va primero, y arriba se dice desde cuándo espera lo más viejo */
+    var sinLeer = todas.filter(hiloSinLeer).sort(function (x, y) { return desdeSinLeer(x) - desdeSinLeer(y); });
+    var masViejo = sinLeer.length ? desdeSinLeer(sinLeer[0]) : 0;
+    lista.appendChild(h('div.hilos-cab', nuevos ? (nuevos === 1 ? 'Sin leer desde ' : nuevos + ' hilos sin leer, el primero desde ') + cuandoTema(masViejo).replace(/^Hoy /, 'hoy a las ').replace(/^Ayer /, 'ayer a las ') : 'Todo leído'));
+    todas = sinLeer.concat(todas.filter(function (s) { return !hiloSinLeer(s); }));
+    todas.slice(0, hilosListaN).forEach(function (s) {
+      var esAhora = s.agente === a.id && s.session === sesiones[a.id];
+      var f = filaHilo(s, esAhora ? function () { hilosVista = 'canal'; pintar(); } : null);
+      if (f && esAhora) f.querySelector('.hilo-fila-n').textContent = 'El tema de ahora, en el canal ›';
+      if (f) lista.appendChild(f);
+    });
+    if (todas.length > hilosListaN) lista.appendChild(h('div.tema-mas', h('button.btn.chico.fantasma', { type: 'button', onclick: function () {
+      hilosListaN += HILOS_LISTA; repintar(a.id);
+    } }, 'Ver más')));
+  }
+  /* «Canal · Hilos», junto al título de Hablar. El número: los hilos con algo nuevo */
+  function pestanasHilos() {
+    var n = hilosNuevos();
+    function tab(v, contenido) {
+      return h('button.hablar-tab' + (hilosVista === v ? '.sel' : ''), { type: 'button', 'aria-pressed': String(hilosVista === v),
+        onclick: function () {
+          if (hilosVista === v) return;
+          hilosVista = v; hilosListaN = HILOS_LISTA; pintar();
+          var id = actual;   // la lista al día: cuántos mensajes tiene cada uno y cuál se movió último
+          if (v === 'hilos' && App.Nav.cargarCharlas) App.Nav.cargarCharlas().then(function () { if (actual === id && hilosVista === 'hilos') repintar(id); });
+        } }, contenido);
+    }
+    return h('div.hablar-tabs', { role: 'group', 'aria-label': 'Ver el canal o la lista de hilos' },
+      tab('canal', 'Canal'), tab('hilos', ['Hilos', h('span.hablar-tab-n' + (n ? '' : '.oculto'), String(n))]));
+  }
+  /* llegó o se leyó una respuesta: el número de «Hilos» y, si cambió qué hilos tienen algo nuevo, los plegados del canal */
+  var firmaNuevos = '';
+  function alCambiarNuevos() {
+    var a = App.agente(actual);
+    if (!a || !enHablar(a) || !hilosPrendido()) return;
+    var n = hilosNuevos(), el = App.dom.derecho.querySelector('.hablar-tab-n');
+    if (el) { el.textContent = String(n); el.classList.toggle('oculto', !n); }
+    var todas = App.Nav.todasLasSesiones ? App.Nav.todasLasSesiones() : null;
+    var f = (todas || []).filter(hiloSinLeer).map(function (s) { return s.session; }).join(',');
+    if (f === firmaNuevos) return;
+    firmaNuevos = f;
+    /* la lista de charlas se trae de nuevo (cuántos mensajes y cuándo) y se repinta, salvo con ella contestando acá */
+    var listo = function () { if (actual === a.id && (!corriendoAca(a.id) || hilosVista === 'hilos')) repintar(a.id); };
+    if (App.Nav.cargarCharlas) App.Nav.cargarCharlas().then(listo, listo); else listo();
+  }
+  function abrirHiloLado(agente, sid) {
+    if (!App.agente(agente) || !sid) return;
+    var sec = App.secretaria && App.secretaria();
+    /* el tema de ahora no es un hilo aparte: es el canal */
+    if (sec && agente === sec.id && sid === sesiones[agente]) { if (hiloLado) cerrarHilo(); if (hilosVista !== 'canal') { hilosVista = 'canal'; pintar(); } return; }
+    hiloLado = { agente: agente, sid: sid, msgs: null, esperando: false, error: '' };
+    verLado('hilo');
+    marcarFilaAbierta();
+    traerHilo();
+  }
+  function marcarFilaAbierta() {
+    Array.prototype.forEach.call(App.dom.derecho.querySelectorAll('.hilo-fila[data-sid]'), function (el) {
+      el.classList.toggle('abierto', !!(hiloLado && hiloLado.sid === el.getAttribute('data-sid')));
+    });
+  }
+  function cerrarHilo() {
+    hiloLado = null; hiloDom = null;
+    if (esCompu()) verLado('detalles');
+    else if (history.state && history.state.lado) history.back();   // vuelve el popstate, que cierra la columna
+    else cerrarLadoMovil();
+    marcarFilaAbierta();
+  }
+  function traerHilo() {
+    var y = hiloLado; if (!y) return;
+    api.get('/api/historial', { agent: y.agente, session: y.sid }).then(function (r) {
+      if (hiloLado !== y) return;
+      var ms = msgsDe(r);
+      /* mientras contesta, lo que mandaste puede no estar guardado todavía: queda lo de acá */
+      if (!y.esperando || ms.length >= (y.msgs || []).length) y.msgs = ms;
+      y.error = '';
+      pintarHilo();
+      if (App.Avisos && App.Avisos.vistoCharla) App.Avisos.vistoCharla(y.agente, y.sid);
+    }).catch(function (e) { if (hiloLado === y) { y.error = e.message || 'No pude traer el hilo.'; pintarHilo(); } });
+  }
+  function pintarHilo() {
+    var y = hiloLado, d = hiloDom;
+    if (!y || !d || !d.lista.isConnected) return;
+    var ag = App.agente(y.agente); if (!ag) return;
+    App.vaciar(d.lista);
+    if (y.error && !y.msgs) { d.lista.appendChild(h('div.ayuda', y.error)); return; }
+    if (!y.msgs) { d.lista.appendChild(App.cargando('Trayendo el hilo…')); return; }
+    var antes = null;
+    y.msgs.forEach(function (m) {
+      if (m.r === 'u') d.lista.appendChild(burbujaTuya(m));
+      else {
+        if (antes !== 'a') d.lista.appendChild(quienHabla(ag));
+        d.lista.appendChild(App.htmlSeguro(h('div.msg.a' + (m.e ? '.e' : '')), App.markdown(m.t)));
+      }
+      antes = m.r === 'u' ? 'u' : 'a';
+    });
+    if (y.esperando) d.lista.appendChild(h('div.ayuda.mirando-corrida', h('span.giro'), ag.nombre + ' está respondiendo…'));
+    d.cuerpo.scrollTop = d.cuerpo.scrollHeight;
+  }
+  /* la columna del hilo: arriba de qué se trata y con quién; los mensajes; abajo, el campo para contestarle */
+  function columnaHilo() {
+    var caja = h('aside.relacionado.hilo-lado'), y = hiloLado, ag = y && App.agente(y.agente);
+    if (!ag) { hiloDom = null; return caja; }
+    var s = (App.Nav.todasLasSesiones ? App.Nav.todasLasSesiones() || [] : []).filter(function (x) { return x.session === y.sid; })[0];
+    var sec = App.secretaria && App.secretaria(), esSec = !!(sec && sec.id === ag.id);
+    var sub = 'Hilo · con ' + ag.nombre + (!esSec && ag.rol ? ', ' + ag.rol : '');
+    var mas = function () {
+      return [esSec
+        ? { texto: 'Seguir este tema en el canal', icono: 'atras', nota: 'pasa a ser el tema de ahora', accion: function () {
+          var sid = y.sid; sinPreguntar[sid] = true; cerrarHilo(); App.Agente.abrirSesion(ag.id, sid);
+        } }
+        : { texto: 'Abrir la charla completa', icono: 'charla', nota: 'con sus tarjetas y permisos', accion: function () {
+          var sid = y.sid, tit = s ? tituloHilo(s) : ''; cerrarHilo(); App.Agente.abrirHilo(ag.id, sid, { titulo: tit });
+        } }];
+    };
+    App.add(caja, cabLado({ titulo: s ? tituloHilo(s) : 'Hilo', sub: sub, icono: ag, cerrar: cerrarHilo, mas: mas,
+      volver: esCompu() ? null : { texto: 'Hablar', accion: cerrarHilo, titulo: 'Volver a Hablar' } }));
+    var lista = h('div.chat.hilo-chat'), cuerpo = h('div.der-cuerpo.hilo-cuerpo', lista);
+    var txt = h('textarea.campo', { rows: 1, placeholder: 'Responderle a ' + ag.nombre + '…', maxlength: esSec ? 60000 : 20000, 'aria-label': 'Responderle a ' + ag.nombre });
+    var enviar = h('button.btn.primario.icono.redactar-accion', { type: 'button', title: 'Enviar', 'aria-label': 'Enviar',
+      onmousedown: function (e) { e.preventDefault(); }, onclick: function () { mandarAlHilo(); } }, App.icono('flechaArriba'));
+    function ajustarAlto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; }
+    txt.addEventListener('input', function () { if (hiloLado === y) y.borrador = txt.value; ajustarAlto(); });
+    if (y.borrador) { txt.value = y.borrador; setTimeout(ajustarAlto, 0); }
+    txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !App.tactil()) { e.preventDefault(); mandarAlHilo(); } });
+    function mandarAlHilo() {
+      var t = txt.value.trim(), z = hiloLado;
+      if (!t || !z) return;
+      txt.value = ''; z.borrador = ''; ajustarAlto();
+      (z.msgs = z.msgs || []).push({ r: 'u', t: t });
+      z.esperando = true;
+      tocada[z.sid] = Date.now() / 1000;
+      mandar(z.agente, t, function () {
+        z.esperando = false;
+        if (hiloLado === z) traerHilo();
+        if (App.Nav.cargarCharlas) App.Nav.cargarCharlas().then(function () { var a = App.agente(actual); if (a && enHablar(a)) repintar(a.id); });
+      }, z.sid);
+      pintarHilo();
+    }
+    var pie = h('div.der-pie.pie-chat.hilo-pie', h('div.redactar.pildora.redactar-hablar',
+      h('div.redactar-caja', txt, h('div.redactar-barra', h('span.redactar-hueco'), enviar))));
+    App.add(caja, cuerpo, pie);
+    hiloDom = { lista: lista, cuerpo: cuerpo };
+    setTimeout(pintarHilo, 0);
+    if (esCompu()) setTimeout(function () { if (txt.isConnected) txt.focus(); }, 0);
+    return caja;
+  }
   /* ---------- el buen día en Hablar (lienzo «Hablar: Clara te escribe con acciones embebidas», paso 1) ----------
      Con «Buen día también en Hablar» prendido (Ajustes › Secretaría), el resumen de la mañana de hoy se ve en la charla como un
      mensaje suyo, con botones. NO es un mensaje de la charla: no se guarda en el historial, el modelo no lo lee y no cuenta
@@ -1197,6 +1417,7 @@
     der.removeAttribute('data-charla-compu');
     if (pestana === 'chat') {
       var compu = esCompu();
+      hiloValido(a);
       /* la foto: abre sus detalles (en la compu, la columna al costado; en el celular, encima de la charla, como en una app
          de mensajes). Editarlo se hace desde arriba de Detalles: la cara y «Editar perfil», como en Slack */
       var foto = h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
@@ -1219,7 +1440,7 @@
           volver: { texto: 'Hablar', accion: volverAHablar, titulo: 'Volver a Hablar' }, mas: function () { return itemsCharla(a); } })
         : enHablar(a)
         ? App.cabPanel({ clase: 'agente-cab.hablar-cab', titulo: 'Hablar', sinVolver: true,
-          acciones: [h('button.btn.fantasma.icono.hablar-lupa', { type: 'button', title: 'Buscar en las charlas', 'aria-label': 'Buscar en las charlas',
+          acciones: [hilosPrendido() ? pestanasHilos() : null, h('button.btn.fantasma.icono.hablar-lupa', { type: 'button', title: 'Buscar en las charlas', 'aria-label': 'Buscar en las charlas',
             onclick: function () { verLado('charlas'); } }, App.icono('buscar'))],
           mas: function () { return itemsHablar(a); } })
         : App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre,
@@ -1227,6 +1448,13 @@
           acciones: movil ? [botonDetalles(a, false)] : [tituloMenu(a), nuevaBtn, botonDetalles(a, true)],
           mas: function () { return itemsCharla(a); } });
       if (movil && !enHablar(a) && !hilo) cab.appendChild(h('div.agente-charla-fila', tituloMenu(a), chipContexto(a)));
+      if (enHablar(a) && hilosPrendido() && hiloPedido) {
+        /* un hilo pedido por ruta (el aviso, la isla): se abre al costado o encima, ya con Hablar pintado */
+        var hp = hiloPedido; hiloPedido = null;
+        setTimeout(function () { if (actual === a.id && enHablar(a)) abrirHiloLado(hp.agente, hp.sid); }, 0);
+      }
+      if (!enHablar(a) || !hilosPrendido()) hilosVista = 'canal';
+      der.classList.toggle('hablar-hilos', enHablar(a) && hilosPrendido());
       App.add(App.vaciar(der), cab, cuerpo, pie);
       if (compu && App.Nav && App.Nav.enSeccion()) {
         /* compu: al costado, la columna de detalles (charlas, tareas, archivos, notas) o su ficha, si está abierta */
@@ -1419,18 +1647,23 @@
     var conservar = 0;   // «Ver lo anterior»: lo que había abajo queda donde estaba
     function render() {
       App.vaciar(lista); App.vaciar(sug);
+      /* Hablar en hilos: en la pestaña «Hilos», la lista de todos (sin el campo); en el canal, los anteriores plegados */
+      var hilos = hablar && hilosPrendido();
+      pie.classList.toggle('oculto', hilos && hilosVista === 'hilos');
+      if (hilos && hilosVista === 'hilos') { sug.classList.remove('al-centro'); pintarListaHilos(a, lista); cuerpo.scrollTop = 0; return; }
       if (trayendoSes[a.id] && trayendoSes[a.id] === sesiones[a.id]) { lista.appendChild(App.cargando('Trayendo la charla…')); return; }
       var msgs = chats[a.id] || [];
-      var pv = hablar ? previas(a.id) : { lista: [], mas: false };
+      var pv = hablar ? (hilos ? hilosDelCanal(a.id) : previas(a.id)) : { lista: [], mas: false };
       if (pv.mas) lista.appendChild(h('div.tema-mas', h('button.btn.chico.fantasma', { type: 'button', onclick: function () {
-        previasN[a.id] = (previasN[a.id] || PREVIAS) + 3;
+        if (hilos) hilosCanalN[a.id] = (hilosCanalN[a.id] || HILOS_CANAL) + 10;
+        else previasN[a.id] = (previasN[a.id] || PREVIAS) + 3;
         conservar = cuerpo.scrollHeight - cuerpo.scrollTop;
         render();
       } }, 'Ver lo anterior')));
       /* el buen día de hoy, en su lugar en el tiempo: antes del primer tema que se movió después */
       var bd = hablar && buenDiaPrendido() ? buenDiaDeHoy(a.id) : null, bdTs = bd ? new Date(bd.creada).getTime() / 1000 : 0, bdPuesto = false;
       var ponerBuenDia = function () { if (bd && !bdPuesto) { bdPuesto = true; lista.appendChild(bloqueBuenDia(a, bd, pedirDesdeAviso)); } };
-      pv.lista.forEach(function (s) { if (bd && (s.ts || 0) > bdTs) ponerBuenDia(); lista.appendChild(bloquePrevia(a, s)); });
+      pv.lista.forEach(function (s) { if (bd && (s.ts || 0) > bdTs) ponerBuenDia(); var f = hilos ? filaHilo(s) : bloquePrevia(a, s); if (f) lista.appendChild(f); });
       if (bd && msgs.length && (ultimoMovimiento(a.id) || 0) > bdTs) ponerBuenDia();
       if (hablar && msgs.length) {
         var tit = temaTitulo[sesiones[a.id]] || (App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : '');
@@ -3046,6 +3279,16 @@
       actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
     },
     hiloAbierto: function (id) { return !!(hiloVivo && hiloVivo.id === id); },
+    /* Hablar en hilos: si está prendido; abrir un hilo en Hablar (la ruta #/hablar/hilo/…, nav.js); el hilo abierto al
+       costado (avisos.js no lo deja como sin leer); y avisar que cambió lo que tiene algo nuevo */
+    hilosPrendidos: hilosPrendido,
+    abrirHiloEnHablar: function (agente, sid) {
+      var a = App.agente(actual);
+      if (a && enHablar(a) && App.modoDerecho() === 'agente') { setTimeout(function () { abrirHiloLado(agente, sid); }, 0); return; }
+      hiloPedido = { agente: agente, sid: sid };
+    },
+    hiloAlLado: function () { return hiloLado ? { agente: hiloLado.agente, sid: hiloLado.sid } : null; },
+    alCambiarNuevos: alCambiarNuevos,
     abrirSesion: function (id, sid) {
       var a = App.agente(id); if (!a) return;
       hiloVivo = null;

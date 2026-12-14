@@ -210,6 +210,12 @@
             alCambiar: function (v) { var n = Number(v); guardar({ tope: n }, n === 0 ? 'Todas sus preguntas suenan en el celular.' : 'Hasta ' + n + ' preguntas por día suenan en el celular.'); } })),
         filaReglas(cfg)].filter(Boolean)));
 
+      /* Hablar en hilos (lienzo «Hablar: Clara te escribe…», paso 2): apagado de entrada. Es otra forma de ver las mismas
+         charlas: apagarlo deja Hablar como estaba */
+      App.add(caja, A.grupo('Hablar', [
+        App.ajuste('Hablar en hilos', cfg.hilos ? 'Cada tema, y cada charla con alguien del equipo, es un hilo: los anteriores quedan plegados en Hablar' : 'Hablar como hasta ahora: los temas anteriores, enteros arriba',
+          App.interruptor(!!cfg.hilos, function (si) { guardar({ hilos: si }, si ? 'Hablar muestra las charlas como hilos.' : 'Hablar vuelve a como estaba.'); }, 'Hablar en hilos'))]));
+
       /* memoria privada de la secretaría (secretaria-memoria.js) */
       if (App.SecretariaMemoria) App.add(caja, App.SecretariaMemoria.bloque(true, hj));
     }
