@@ -65,7 +65,9 @@
 .ag-sigue .proy-check.ag-ok { width: 40px; height: 40px; border-width: 1.5px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
 .ag-sigue .proy-check.ag-ok svg { width: 18px; height: 18px; }
 .ag-sigue .proy-check.ag-ok svg + svg { display: none; }
-.ag-sigue .proy-check.ag-ok:hover { color: var(--texto); background: var(--hover-fila); }
+@media (hover: hover) { .ag-sigue .proy-check.ag-ok:not(.hecho):hover { color: var(--texto); background: var(--hover-fila); } }
+/* al tocarlo se pone verde como los de la lista (en el teléfono el :hover quedaba pegado y lo tapaba) */
+.ag-sigue .proy-check.ag-ok.hecho { background: var(--ok); border-color: var(--ok); color: #fff; }
 .ag-atr { margin-top: 2px; }
 
 
