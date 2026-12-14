@@ -7,7 +7,10 @@
      (la secretaría sabe que contesta en la vista simple: corto y sin palabras técnicas, rutas-chat.ts instruccionSimple);
    - POST /api/charm/tarjeta: el botón de una tarjeta; POST /api/charm/hablar: la respuesta leída en voz alta.
    Cuatro lugares: Inicio (ella y «lo de ahora»), Mi día (la agenda), Mi gente (las fichas de Gente) y Hablar (la última
-   pregunta y respuesta, en grande). Una cosa por pantalla, letra grande, botones grandes, sin gestos ni «⋯». */
+   pregunta y respuesta, en grande). Una cosa por pantalla, letra grande, botones grandes, sin gestos ni «⋯».
+   Lo que arma la familia (backend/src/cuidado.ts, GET /api/cuidado/simple) va primero en «lo de ahora»: la pregunta de la
+   mañana, los remedios que se confirman y lo que mandó la familia (se contesta hablando). Lo que se le avisa a la familia
+   («todavía no dio señales») no se muestra acá. */
 window.App = window.App || {};
 App.simple = (function () {
   'use strict';
@@ -27,6 +30,8 @@ App.Simple = (function () {
   var raiz = null, pantalla = 'inicio', datos = null, gente = null, ultimoAviso = null, desde = 0, timer = 0;
   var charla = { estado: 'nada', tuyo: '', respuesta: '', haciendo: '', opciones: null, sino: false, error: '' };
   var grab = null, segundos = 0, escribiendo = false, contestando = null, preguntas = [], nPregunta = 0, sonando = null;
+  /* lo de la familia (cuidado.ts) y lo que dijo ella al contestarle una tarjeta («¡Qué bueno!»), por un rato en el globo */
+  var cuidado = null, dijo = null;
 
   var DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -80,13 +85,25 @@ App.Simple = (function () {
   }
 
   function traer() {
+    traerCuidado();
     return api().get('/api/charm/inicio', { desde: desde }).then(function (r) {
+      // los avisos para la familia (los de cuidado.ts: «todavía no dio señales») no son para ella
+      var suyos = (r.avisos || []).filter(function (a) { return !a.familia; });
       if (!datos) desde = r.ultimo || 0;   // los avisos de antes de abrir no se muestran
-      else if (r.avisos && r.avisos.length) { ultimoAviso = r.avisos[r.avisos.length - 1]; desde = r.ultimo || desde; }
+      else if (r.avisos && r.avisos.length) { if (suyos.length) ultimoAviso = suyos[suyos.length - 1]; desde = r.ultimo || desde; }
       datos = r;
       if (pantalla === 'inicio' || pantalla === 'dia' || pantalla === 'pregunta') pintar();
     }).catch(function (e) { if (!datos) { datos = { error: e.message, tarjetas: [], agenda: [] }; pintar(); } });
   }
+  function traerCuidado() {
+    return api().get('/api/cuidado/simple').then(function (r) {
+      var antes = JSON.stringify(cuidado && cuidado.tarjetas);
+      cuidado = r;
+      if (antes !== JSON.stringify(r.tarjetas) && (pantalla === 'inicio' || pantalla === 'pregunta')) pintar();
+    }).catch(function () {});
+  }
+  /* lo de ahora: primero lo de la familia y después lo de la oficina */
+  function todas() { return ((cuidado && cuidado.tarjetas) || []).concat((datos && datos.tarjetas) || []); }
   function vigilar() {
     clearInterval(timer);
     timer = setInterval(function () { if (!document.hidden) traer(); }, 20000);
@@ -112,7 +129,8 @@ App.Simple = (function () {
     lapiz: '<path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z"/>',
     listo: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     parar: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
-    mandar: '<path d="M4 12l16-8-6 16-3-6.5z"/>'
+    mandar: '<path d="M4 12l16-8-6 16-3-6.5z"/>',
+    sol: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'
   };
   function boton(texto, op) {
     op = op || {};
@@ -153,14 +171,17 @@ App.Simple = (function () {
 
   function pintar() {
     if (!raiz) return;
-    var p = { inicio: inicio, dia: miDia, gente: miGente, hablar: hablar, pregunta: pregunta }[pantalla] || inicio;
+    var p = { inicio: inicio, dia: miDia, gente: miGente, hablar: hablar, pregunta: pregunta, salir: salir }[pantalla] || inicio;
     App.vaciar(raiz);
     App.add(raiz, p());
   }
 
   /* ---------- Inicio: ella y lo de ahora ---------- */
   function queDice() {
-    var t = (datos && datos.tarjetas) || [], ag = (datos && datos.agenda) || [];
+    var t = todas(), ag = (datos && datos.agenda) || [];
+    if (dijo && Date.now() < dijo.hasta) return dijo.texto;
+    if (t[0] && t[0].tipo === 'manana') return t[0].titulo;
+    if (t[0] && t[0].dice) return t[0].dice;
     if (ultimoAviso && Date.now() / 1000 - ultimoAviso.cuando < 3600) return ultimoAviso.titulo + (ultimoAviso.texto ? '. ' + ultimoAviso.texto : '');
     if (datos && datos.error) return 'No me puedo conectar ahora. Probá en un rato.';
     if (t.length > 1) return 'Tengo ' + t.length + ' cosas para preguntarte.';
@@ -171,9 +192,9 @@ App.Simple = (function () {
     return datos ? 'Hoy no tenés nada anotado. Si necesitás algo, hablame.' : 'Un momento…';
   }
   function inicio() {
-    var t = (datos && datos.tarjetas) || [], ag = (datos && datos.agenda) || [];
+    var t = todas(), ag = (datos && datos.agenda) || [];
     var ahora = null;
-    if (t.length) ahora = tarjeta(t[0], t.length > 1 ? t.length - 1 : 0);
+    if (t.length) ahora = t[0].tipo === 'manana' ? manana(t[0], t.length - 1) : tarjeta(t[0], t.length > 1 ? t.length - 1 : 0);
     else {
       var prox = ag.filter(function (f) { return /^\d{1,2}:\d{2}$/.test(f.hora); })[0] || ag[0];
       if (prox) ahora = h('section.sim-ahora', h('p.sim-rotulo', /^\d/.test(prox.hora) ? 'Lo próximo · ' + prox.hora : 'Para hoy'), h('p.sim-grande', prox.texto),
@@ -186,19 +207,48 @@ App.Simple = (function () {
       barra()];
   }
   /* una tarjeta (lo que espera una decisión) con sus botones grandes; «contestar» se contesta hablando */
+  var ICONO_BOTON = { contestar: 'mic', escuchar: 'sonar', tomado: 'listo' };
   function tarjeta(x, mas) {
     var botones = (x.botones || []).map(function (b, i) {
-      return boton(b.titulo, { clase: b.fuerte || i === 0 ? 'principal' : 'segundo', accion: function (e) { tocarTarjeta(x, b, e.currentTarget); } });
+      var ico = x.tipo ? ICONO_BOTON[b.id] : null;
+      return boton(b.titulo, { clase: b.fuerte || i === 0 ? 'principal' : b.id === 'visto' ? 'chico' : 'segundo', icono: ico, tam: ico === 'sonar' ? 24 : null, accion: function (e) { tocarTarjeta(x, b, e.currentTarget); } });
     });
     if (x.contestar) botones.push(boton('Contestarle hablando', { clase: 'segundo', icono: 'mic', accion: function () { contestando = x; ir('hablar'); empezar(); } }));
     return h('section.sim-ahora',
       h('p.sim-rotulo', x.rotulo || 'Te pregunta'),
-      h('p.sim-grande', x.titulo),
+      x.foto ? h('img.sim-foto', { src: x.foto, alt: 'La foto que te mandó ' + (x.de || 'tu familia') }) : null,
+      h('p.' + (x.tipo === 'mensaje' ? 'sim-mensaje' : 'sim-grande'), x.tipo === 'mensaje' ? '«' + x.titulo + '»' : x.titulo),
       x.detalle ? h('p.sim-sub.sim-cortado', x.detalle) : null,
       botones.length ? h('div.sim-botones', botones) : null,
-      mas ? h('button.sim-enlace', { type: 'button', onclick: function () { preguntas = (datos.tarjetas || []).slice(); nPregunta = 1; ir('pregunta'); } }, mas === 1 ? 'Hay una cosa más' : 'Hay ' + mas + ' cosas más') : null);
+      mas ? masCosas(mas) : null);
+  }
+  function masCosas(mas) {
+    return h('button.sim-enlace', { type: 'button', onclick: function () { preguntas = todas(); nPregunta = 1; ir('pregunta'); } }, mas === 1 ? 'Hay una cosa más' : 'Hay ' + mas + ' cosas más');
+  }
+  /* la pregunta de la mañana: la pregunta va en el globo y los botones abajo, sin tarjeta */
+  function manana(x, mas) {
+    return h('div.sim-manana',
+      h('div.sim-botones', (x.botones || []).map(function (b, i) {
+        return boton(b.titulo, { clase: i === 0 ? 'principal' : 'segundo', icono: i === 0 ? 'sol' : null, accion: function (e) { tocarTarjeta(x, b, e.currentTarget); } });
+      })),
+      x.detalle ? h('p.sim-sub.sim-centro', x.detalle) : null,
+      mas ? masCosas(mas) : null);
+  }
+  /* lo de la familia (cuidado.ts): se contesta acá; «contestar» graba lo que dice y «escuchar» lo lee en voz alta */
+  function tocarCuidado(x, b, el) {
+    var partes = String(x.id).split(':');
+    if (b.id === 'contestar') { contestando = x; ir('hablar'); empezar(); return; }
+    if (b.id === 'escuchar') { leer((x.de || 'Tu familia') + ' te dice: ' + x.titulo, true); return; }
+    if (el) el.disabled = true;
+    api().post('/api/cuidado/simple/responder', { tipo: x.tipo, id: partes[1], valor: b.id }).then(function (r) {
+      cuidado = r;
+      if (r.dice) dijo = { texto: r.dice, hasta: Date.now() + 60000 };
+      preguntas = preguntas.filter(function (t) { return t.id !== x.id; });
+      if (pantalla === 'pregunta' && !preguntas.length) ir('inicio'); else pintar();
+    }).catch(function (e) { if (el) el.disabled = false; App.fallo(e); });
   }
   function tocarTarjeta(x, b, el) {
+    if (x.tipo) return tocarCuidado(x, b, el);
     if (el) el.disabled = true;
     api().post('/api/charm/tarjeta', { id: x.id, accion: b.id }).then(function () {
       App.guardado('Listo.');
@@ -211,7 +261,7 @@ App.Simple = (function () {
 
   /* ---------- Una pregunta por vez (cuando hay varias) ---------- */
   function pregunta() {
-    if (!preguntas.length) preguntas = ((datos && datos.tarjetas) || []).slice();
+    if (!preguntas.length) preguntas = todas();
     if (!preguntas.length) return inicio();
     if (nPregunta >= preguntas.length) nPregunta = 0;
     var x = preguntas[nPregunta];
@@ -262,15 +312,35 @@ App.Simple = (function () {
       lista,
       h('div.sim-relleno'),
       h('button.sim-salir', { type: 'button', onclick: function () {
+        if (cuidado && cuidado.codigo) { ir('salir'); return; }
         App.confirmar('¿Pasar a la vista completa?', 'Se ve toda la oficina, con letra chica. Se vuelve a la vista simple desde Ajustes › Dispositivos.', 'Pasar').then(function (si) { if (si) poner(false); });
       } }, 'Vista completa')),
       barra()];
   }
 
+  /* ---------- Salir a la vista completa con el código de la familia (Ajustes › Cuidado) ---------- */
+  function salir() {
+    var campo = h('input.sim-campo.sim-codigo', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 6, 'aria-label': 'El código de la familia' });
+    var error = h('p.sim-sub.sim-aviso', { hidden: true }, 'Ese no es el código.');
+    setTimeout(function () { campo.focus(); }, 50);
+    function probar(e) {
+      var b = e && e.currentTarget;
+      if (b) b.disabled = true;
+      api().post('/api/cuidado/simple/salir', { codigo: campo.value.trim() }).then(function (r) {
+        if (r.ok) return poner(false);
+        if (b) b.disabled = false;
+        error.hidden = false; campo.value = ''; campo.focus();
+      }).catch(function (e2) { if (b) b.disabled = false; App.fallo(e2); });
+    }
+    campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') probar(); });
+    return h('main.sim-pantalla', volver(), titulo('Vista completa', 'Para pasar, poné el código de la familia.'), campo, error,
+      boton('Pasar', { clase: 'principal', accion: probar }), h('div.sim-relleno'));
+  }
+
   /* ---------- Hablar: la última pregunta y respuesta, en grande ---------- */
   function hablar() {
     var c = charla, cuerpo = [];
-    if (contestando) cuerpo.push(h('p.sim-contestando', 'Contestando a: ' + contestando.titulo));
+    if (contestando) cuerpo.push(h('p.sim-contestando', contestando.tipo === 'mensaje' ? 'Contestándole a ' + (contestando.de || 'tu familia') : 'Contestando a: ' + contestando.titulo));
     if (c.tuyo) cuerpo.push(h('p.sim-tuyo', c.tuyo));
     if (c.estado === 'escuchando') cuerpo.push(h('div.sim-escucho', h('span.sim-punto'), h('p.sim-grande', 'Te escucho…'), h('p.sim-sub', 'Hablá con calma. Cuando termines, tocá el botón.')));
     else if (c.estado === 'escribiendo') cuerpo.push(h('div.sim-ella', cara(56), h('p.sim-quien', 'Escribiendo lo que dijiste…')));
@@ -325,12 +395,20 @@ App.Simple = (function () {
     parar();
     charla = { estado: 'pensando', tuyo: texto, respuesta: '', haciendo: '', opciones: null, sino: false, error: '' };
     if (pantalla === 'hablar') pintar();
+    if (contestando && contestando.tipo === 'mensaje') {
+      var m = contestando; contestando = null;
+      api().post('/api/cuidado/simple/contestar', { id: String(m.id).split(':')[1], texto: texto }).then(function (r) { cuidado = r; fin({ reply: r.dice || 'Listo, se lo mandé.' }); })
+        .catch(function (e) { fin({ error: e.message }); });
+      return;
+    }
     if (contestando) {
       var x = contestando; contestando = null;
       api().post('/api/charm/preguntar', { texto: texto, tarjeta: x.id }).then(function (r) { fin({ reply: r.reply || 'Listo, se lo mandé.' }); traer(); })
         .catch(function (e) { fin({ error: e.message }); });
       return;
     }
+    // le preguntó algo: dio señales, y la charla queda como suya (la familia no la ve en la lista, cuidado.ts)
+    api().post('/api/cuidado/simple/uso', { sesion: sesion() }).catch(function () {});
     api().post('/api/charm/preguntar', { texto: texto, sesion: sesion(), vivo: true, voz: !!deVoz, vista: 'simple' }).then(function (r) { mirar(r.id); })
       .catch(function (e) { fin({ error: e.message }); });
   }

@@ -67,7 +67,7 @@ const charmActivoMs = 30 * 60_000
 
 /** Una tarjeta de «Para vos»: un aviso con botones. `contestar` es el botón que lleva lo que se dice (si se puede contestar hablando). */
 export type TarjetaCharm = { id: string; rotulo: string; titulo: string; detalle: string; botones: { id: string; titulo: string; fuerte?: boolean }[]; contestar?: string }
-export type AvisoCharm = { n: number; titulo: string; texto: string; tarjeta?: string; cuando: number }
+export type AvisoCharm = { n: number; titulo: string; texto: string; tarjeta?: string; cuando: number; familia?: boolean }
 
 export type DepsCharm = {
   /** La cara de la secretaría de ahora: en blanco y negro ({ancho, alto, bits}) o, con `color`, a color ({ancho, alto, rgba}); undefined si no hay. */
@@ -154,7 +154,7 @@ export class Charm implements SubRouter {
   recibir(ms: Mensaje[]) {
     const ahora = this.ahora()
     for (const m of ms) {
-      this.avisos.push({ n: ++this.ultimoAviso, titulo: recortar(m.titulo, 80), texto: recortar(paraPantalla(m.texto), 240), ...(m.botones?.length ? { tarjeta: m.tag } : {}), cuando: Math.floor(ahora / 1000) })
+      this.avisos.push({ n: ++this.ultimoAviso, titulo: recortar(m.titulo, 80), texto: recortar(paraPantalla(m.texto), 240), ...(m.botones?.length ? { tarjeta: m.tag } : {}), cuando: Math.floor(ahora / 1000), ...(m.familia ? { familia: true } : {}) })
     }
     this.avisos = this.avisos.filter((a) => ahora - a.cuando * 1000 < vidaAvisos).slice(-maxAvisos)
   }

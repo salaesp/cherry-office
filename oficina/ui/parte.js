@@ -471,11 +471,14 @@ App.Parte = (function () {
   /* el pie: filas compactas y tocables (antes eran enlaces subrayados sueltos): el informe del día (lleva a «Actividad»),
      y todas las entregas (Archivos › Entregas). El uso del plan está en el dock (compu) y en «Más» (celular) */
   function pie(p) {
+    /* con el cuidado prendido (cuidado.js), arriba: cómo viene el día de quien usa la vista simple */
+    var cui = App.Cuidado && App.Cuidado.fila ? App.Cuidado.fila() : null;
     var filas = [
+      cui,
       App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad }),
       App.fila({ cmp: true, marca: 'bandeja', titulo: 'Entregas', sub: 'Todo lo que entregaron los agentes', alTocar: function () { verEntregas(''); } })
     ];
-    return App.caja(filas, 'bandeja-pie');
+    return App.caja(filas.filter(Boolean), 'bandeja-pie');
   }
 
   /* una cadena que se repite (A espera seguido a B): se ofrece pasarla a flujo; el borrador se abre en el editor y se guarda ahí */

@@ -1,0 +1,17 @@
+/* Cuidado (cuidado.js): «Marta hoy» y Ajustes › Cuidado, con las piezas de siempre (App.fila, App.caja, App.seccion). */
+.hoja-cuidado .hoja-cuerpo { display: flex; flex-direction: column; gap: 18px; }
+.cui-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.cui-acciones .btn svg { margin-right: 6px; }
+a.btn { text-decoration: none; }
+.cui-candado { display: inline-grid; place-items: center; color: var(--tenue); }
+.cui-pie { display: flex; justify-content: center; padding-bottom: 4px; }
+.cui-mandar { display: flex; flex-direction: column; gap: 12px; }
+.cui-mandar .btn svg { margin-right: 6px; }
+.cui-foto { display: block; width: 100%; max-height: 260px; object-fit: cover; border-radius: var(--r-caja, 12px); }
+.cui-texto { width: 100%; box-sizing: border-box; resize: vertical; }
+.cui-remedio { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 8px 8px 12px; }
+.cui-remedio + .cui-remedio { border-top: 1px solid var(--separador); }
+.cui-remedio .campo { min-width: 0; }
+.cui-agregar { margin-top: 8px; }
+.cui-agregar .btn svg { margin-right: 4px; }
+.cui-vacio { padding: 10px 12px; }

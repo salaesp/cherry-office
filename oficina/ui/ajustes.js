@@ -679,6 +679,8 @@ App.Ajustes = (function () {
   var SECCIONES = [
     { id: 'general', grupo: 'oficina', texto: 'General', icono: 'edificio', pintar: generalYAvanzado },
     { id: 'secretaria', grupo: 'oficina', texto: 'Secretaría', icono: 'bandeja', visible: function () { return !!App.Secretaria; }, pintar: function (c) { App.Secretaria.pintar(c); } },
+    /* lo que arma la familia para quien usa la vista simple (cuidado.js) */
+    { id: 'cuidado', grupo: 'oficina', texto: 'Cuidado', icono: 'personas', visible: function () { return !!App.Cuidado; }, pintar: function (c) { App.Cuidado.pintarAjustes(c); } },
     { id: 'agentes', grupo: 'oficina', texto: 'Agentes', icono: 'personas', hijos: ['reglas', 'decisiones', 'hechos', 'trabajo'],
       ayuda: 'Qué tienen que respetar los agentes de esta oficina, dónde trabajan y qué hicieron.' },
     /* WhatsApp e Instagram están adentro de Conectores (SUB, «De la oficina») */

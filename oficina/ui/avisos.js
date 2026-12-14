@@ -19,6 +19,8 @@ App.Avisos = (function () {
     if (a.tipo === 'flujo') return 'Te toca en un flujo';
     if (a.tipo === 'proyecto') return (nombre(a) || 'Un agente') + ' propone algo de un proyecto';
     if (a.tipo === 'charla') return (nombre(a) || 'Un agente') + ': novedades de lo que pasó';
+    /* lo de quien usa la vista simple (cuidado.ts): la primera línea es el título */
+    if (a.tipo === 'cuidado') return String(a.texto || '').split('\n')[0];
     if (a.tipo === 'espera') {
       var m = /espera a ([^«(.]+?)\s*(?:\(|«|hace\b|\.|$)/.exec(a.texto || '');
       return (nombre(a) || 'Un agente') + ' espera' + (m ? ' a ' + m[1] : ' una entrega');
@@ -109,6 +111,8 @@ App.Avisos = (function () {
     if (a.tipo === 'espera') { visto({ id: a.id }); if (App.Parte && App.Parte.abrirEspera) App.Parte.abrirEspera(a.ref); return; }
     if (a.tipo === 'charla' || a.tipo === 'proyecto') { visto({ id: a.id }); if (a.agente && a.ref && App.Agente.abrirSesion) App.Agente.abrirSesion(a.agente, a.ref); return; }
     if (a.tipo === 'pendiente') { visto({ id: a.id }); if (App.Reunion.ver && a.ref) App.Reunion.ver(a.ref); else App.Reunion.abrir(); return; }
+    /* cuidado: abre «Marta hoy». Lo que contestó ya se leyó al abrirlo; «no dio señales» queda hasta «Ya hablé con ella» o que dé señales */
+    if (a.tipo === 'cuidado') { if (/^respuesta:/.test(a.ref || '')) visto({ id: a.id }); if (App.Cuidado) App.Cuidado.abrir(); return; }
     /* «te respondió»: la charla donde respondió (no la que tenías abierta con esa persona) */
     if (a.tipo === 'respuesta' && a.ref && a.agente && App.agente(a.agente) && App.Agente.abrirSesion) {
       App.Agente.abrirSesion(a.agente, a.ref);

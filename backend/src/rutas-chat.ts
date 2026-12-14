@@ -80,6 +80,9 @@ export type DepsChat = {
   creadorVersion?: (oficina: string) => number
   /** Delegar y preguntar en la charla (delegar.ts): instrucciones, cuándo existen las herramientas y lo que espera a la persona. */
   charla?: () => GanchosCharla | undefined
+  /** Lo que arma la familia para la vista simple (cuidado.ts): una línea más para la secretaría ahí, y las charlas de la
+   *  vista simple que no van en la lista (si la persona no dejó que se vean). */
+  cuidado?: () => { instruccion(oficina: string): string; privadas(oficina: string): Set<string> } | undefined
 }
 
 /** `claude auth status` cacheado unos segundos (la UI de onboarding consulta /api/estado seguido). */
@@ -247,8 +250,11 @@ export function rutasChat(d: DepsChat): RutaNucleo {
         })),
       }]
     }
+    // las de la vista simple, si la persona no dejó que se vean (cuidado.ts), no van en la lista
+    let privadas: Set<string> = new Set()
+    try { privadas = d.cuidado?.()?.privadas(act.carpeta) ?? privadas } catch {}
     return [200, {
-      sesiones: store.sesiones(act.carpeta, agente).filter((s) => ids.has(s.agente)).map((s) => ({
+      sesiones: store.sesiones(act.carpeta, agente).filter((s) => ids.has(s.agente) && !privadas.has(s.sid)).map((s) => ({
         session: s.sid, agente: s.agente, titulo: recortar(s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
       })),
     }]
@@ -428,7 +434,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
     // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja; desde el charm (`charm: true`): el aviso, y las reglas de la oficina dicen cómo
-    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm + '\n\n' + instruccionTemporizador : '', b.simple === true && b.charm !== true ? instruccionSimple : ''].filter((x) => x).join('\n\n')
+    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm + '\n\n' + instruccionTemporizador : '', b.simple === true && b.charm !== true ? [instruccionSimple, d.cuidado?.()?.instruccion(act.carpeta) ?? ''].filter((x) => x).join(' ') : ''].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 
     let resultado: Resp

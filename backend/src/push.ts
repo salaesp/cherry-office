@@ -114,6 +114,8 @@ export type Mensaje = {
   propuesta?: boolean
   /** es para leer (no pide nada): espera a la próxima tanda del día (`horasLeer`). No se manda. */
   paraLeer?: boolean
+  /** es para la familia de quien usa la vista simple (cuidado.ts): esa vista no lo muestra. No se manda. */
+  familia?: boolean
 }
 
 /** Otro canal por el que salen los mismos avisos (el chat de WhatsApp de la persona): recibe lo que suena, ya juntado, y
@@ -134,7 +136,7 @@ export const tagReporte = 'secretaria-reporte'
 /** El canal de cada tipo de aviso guardado o calculado (avisos.ts). */
 const canalDe: Record<string, Canal> = {
   respuesta: 'respuestas', error: 'respuestas', tarea: 'avance', reunion: 'necesitan', flujo: 'necesitan',
-  skill: 'avance', propuestas: 'avance', pendiente: 'avance',
+  skill: 'avance', propuestas: 'avance', pendiente: 'avance', cuidado: 'necesitan',
 }
 /** Lo que hace falta además de la actividad para armar avisos de a uno. */
 export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string) => string | undefined; secretaria?: AvisosSecretaria
@@ -251,6 +253,8 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     else if (tipo === 'flujo') m = { titulo: /terminó$/.test(texto) ? 'Terminó un flujo' : 'Te toca en un flujo', texto, url: `${base}/bandeja/hoy` }
     else if (tipo === 'skill') m = { titulo: `${quien} propone una skill`, texto, url: `${base}/bandeja/hoy` }
     else if (tipo === 'propuestas' || tipo === 'pendiente') m = { titulo: 'Pendientes para vos', texto, url: `${base}/bandeja/hoy` }
+    // lo de la persona que cuida la familia (cuidado.ts): la primera línea es el título; no va a su propia vista simple
+    else if (tipo === 'cuidado') { const [t, ...r] = texto.split('\n'); m = { titulo: t ?? 'Cuidado', texto: r.join(' '), url: `${base}/bandeja/hoy`, familia: true } }
     // «espera» (entre agentes) no se avisa al celular: no te toca a vos
     // un aviso calculado que cuenta («Hay 3 propuestas…») lleva la cuenta, para no volver a sonar cuando baja
     const n = tipo === 'propuestas' ? /\d+/.exec(texto) : null
@@ -636,7 +640,7 @@ export class AvisosPush {
       if (!salen.size || presente) continue
       const todos = [...salen.values()], suenan = todos.filter((m) => !m.actualiza), callados = todos.filter((m) => m.actualiza)
       const salida = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados]
-        .map(({ cuenta: _c, corrida: _r, paso: _p, propuesta: _q, paraLeer: _l, ...m }) => m)
+        .map(({ cuenta: _c, corrida: _r, paso: _p, propuesta: _q, paraLeer: _l, familia: _f, ...m }) => m)
       for (const m of salida) await this.enviar(s, m)
     }
     if (!lista.length || presente) return

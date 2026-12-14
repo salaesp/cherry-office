@@ -81,3 +81,10 @@
 
 /* en la vista simple no flota nada de la oficina */
 .modo-simple .mic-sec, .modo-simple .hoy-movil { display: none !important; }
+
+/* lo de la familia (cuidado.ts): la pregunta de la mañana sin tarjeta, la foto y el mensaje que mandaron */
+.sim-manana { display: flex; flex-direction: column; gap: 14px; }
+.sim-centro { text-align: center; }
+.sim-foto { display: block; width: 100%; max-height: 340px; object-fit: cover; border-radius: 16px; background: var(--relleno); }
+.sim-mensaje { font-size: 22px; line-height: 1.3; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+.sim-codigo { min-height: 0; height: 72px; font-size: 32px; letter-spacing: .4em; text-align: center; }

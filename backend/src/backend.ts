@@ -96,6 +96,7 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
     describirCorrida: (o, id) => describirCorrida(s, o, id),
     corridas: (o) => s.corridas?.(o) ?? [], creadorVersion: (o) => s.creadorVersion?.(o) ?? 0,
     charla: () => s.charla?.(),
+    cuidado: () => s.huecos.cuidado as { instruccion(oficina: string): string; privadas(oficina: string): Set<string> } | undefined,
   }))
 
   for (const m of modulosRegistrados()) m.instalar(s)

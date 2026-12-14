@@ -59,4 +59,5 @@ import './en-curso.js' // [en-curso]
 import './push.js' // [push]
 import './whatsapp-mi-chat.js' // [mi-chat]
 import './charm.js' // [charm]
+import './cuidado.js' // [cuidado]
 export {}
