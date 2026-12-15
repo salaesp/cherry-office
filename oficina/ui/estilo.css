@@ -1077,7 +1077,7 @@ button.adjunto:hover { background: var(--panel-2); }
   .ventana-ruta-sec:hover { background: var(--relleno); color: var(--texto); }
   /* la cabecera del panel principal en la ventana: sin «‹ Volver» ni el ícono en el cuadradito (la barra ya dice dónde estás);
      la cara de un agente sí queda */
-  html:not(.modo-movil) .ventana .cab-principal > .volver, html:not(.modo-movil) .ventana .cab-principal > .der-ico.cab-marca { display: none; }
+  html:not(.modo-movil) .ventana .cab-principal > .volver:not(.volver-fijo), html:not(.modo-movil) .ventana .cab-principal > .der-ico.cab-marca { display: none; }
   .ventana-barra .ventana-cerrar { width: 24px; height: 24px; flex: none; }
   .ventana-barra .ventana-cerrar svg { width: 15px; height: 15px; }
   .app.en-seccion .ventana .cerrar-panel, .app.en-seccion .ventana .lat-cerrar { display: none; }

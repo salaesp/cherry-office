@@ -748,12 +748,17 @@ App.Entregables = (function () {
     var bloqueAviso = h('div'), bloqueEspera = h('div'), bloqueAccion = h('div');
     var volver = donde === 'archivos' ? { texto: 'Hecho', titulo: 'Volver a todo lo hecho', accion: function () { App.Nav.ir('#/hecho'); } }
       : { texto: 'Para revisar', titulo: 'Volver a la lista', accion: function () { App.Nav.ir('#/bandeja/revisar'); } };
+    /* abierta desde otra sección («Ver completo» en Hablar): el «‹» vuelve allá */
+    var vuelta = App.Nav.volverDe && App.Nav.volverDe('#/hecho/' + e.id);
+    if (vuelta) volver = vuelta;
     var ag = e.agente && App.agente(e.agente);
     /* flujo, acción y charla de origen llegan aparte: el «⋯» se arma al tocarlo, con lo que haya */
     var extra = { corrida: null, accion: null, charla: null, sobrantes: [] };
-    var cab = App.cabPanel({ titulo: tituloDetalle(e), sub: quienCuando(e), estado: estadoDe(e, null), volver: enCaja ? null : volver, sinVolver: !!enCaja,
+    var cab = App.cabPanel({ titulo: tituloDetalle(e), sub: quienCuando(e), estado: estadoDe(e, null), volver: enCaja && !vuelta ? null : volver, sinVolver: !!enCaja && !vuelta,
       icono: ag && e.origen !== 'reunion' ? ag : e.origen === 'reunion' ? 'reunion' : e.origen === 'flujo' ? 'flujo' : 'libro',
       mas: function () { return itemsMas(e, extra); }, notaMas: function () { return notaDe(e); } });
+    /* el «‹» que vuelve a otra sección se ve también en la compu (la de la propia lista se esconde: está el panel) */
+    var vb = vuelta && cab.querySelector(':scope > .volver'); if (vb) vb.classList.add('volver-fijo');
     App.add(App.vaciar(der()), cab, h('div.der-cuerpo', cuerpo), pie);
     App.add(cuerpo, bloqueAviso, bloqueEspera, bloqueAccion);
     /* una tarea que salió de una charla: «Ver la charla con…» en el «⋯» */

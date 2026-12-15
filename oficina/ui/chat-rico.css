@@ -298,3 +298,12 @@ details.buen-dia-dia[open] > summary { margin-bottom: 4px; }
 .canal-acciones { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .canal-buen-dia { margin-top: 4px; max-width: min(640px, 100%); font-size: calc(14px + var(--mas-letra)); line-height: 1.45; }
 .canal-msg .buen-dia-pie { margin-top: 6px; }
+
+/* el hilo de una entrega (agente.js tarjetaEntregaHilo): arriba «Lo que entregó», después la charla que la contesta */
+.hilo-entrega { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--linea, rgba(0,0,0,.08)); }
+.hilo-entrega-tit { font-size: calc(12px + var(--mas-letra)); font-weight: 600; color: var(--tenue, #777); text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 4px; }
+.hilo-entrega-txt { max-height: 420px; overflow: auto; }
+.hilo-entrega-arch { display: flex; gap: 6px; align-items: center; margin-top: 8px; color: var(--tenue, #777); font-size: calc(13px + var(--mas-letra)); }
+.hilo-entrega-arch svg { width: 16px; height: 16px; }
+.hilo-entrega .buen-dia-chips { margin-top: 10px; }
+.hilo-entrega-ayuda { margin-top: 4px; }

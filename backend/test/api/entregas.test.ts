@@ -221,4 +221,25 @@ describe('Entregas (API)', () => {
     expect((await llamar(b, 'GET', '/api/entregas')).status).toBe(409)
     expect((await llamar(b, 'GET', '/api/actividad')).obj.entregasSinRevisar).toBe(0)
   })
+
+  test('contestarle a una entrega: la charla nueva queda atada a ella, con «Sobre «…»» de título; la de otro agente no', async () => {
+    const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }, { id: 'sofi', depto: 'direccion' }] })
+    await chat(f.b, { agent: 'marce', message: 'Armá el informe ENTREGA:archivos/entregables/informe.md', session: U.a })
+    const e = (await entregas(f))[0]!
+    const id = num(e.id)
+    expect((await f.post('/api/chat', { agent: 'marce', message: 'cambiale el título', session: U.b, entrega: id })).status).toBe(200)
+    // la de otro agente no se ata
+    expect((await f.post('/api/chat', { agent: 'sofi', message: 'hola', session: U.c, entrega: id })).status).toBe(200)
+    // una charla que ya existía tampoco
+    expect((await f.post('/api/chat', { agent: 'marce', message: 'sigo', session: U.a, entrega: id })).status).toBe(200)
+    const ss = lista((await f.get('/api/sesiones')).obj.sesiones)
+    const de = (sid: string) => ss.find((s) => s.session === sid)!
+    expect(de(U.b).entrega).toBe(id)
+    expect(str(de(U.b).titulo).startsWith('Sobre «')).toBe(true)
+    expect(de(U.c).entrega).toBeUndefined()
+    expect(de(U.a).entrega).toBeUndefined()
+    // el segundo mensaje no la pierde
+    await f.post('/api/chat', { agent: 'marce', message: 'gracias', session: U.b })
+    expect(lista((await f.get('/api/sesiones')).obj.sesiones).find((s) => s.session === U.b)!.entrega).toBe(id)
+  })
 })

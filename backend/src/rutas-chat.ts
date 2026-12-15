@@ -163,6 +163,27 @@ function recortarTitulo(t: string): string {
 
 export function rutasChat(d: DepsChat): RutaNucleo {
   const { config, store, runner, motor, oficinas, avisos, entregas, log } = d
+  /** La entrega a la que contesta la charla `sid`: la que viene en su primer mensaje (se guarda) o la ya guardada. Devuelve
+   *  la instrucción para el agente, o '' si no hay (o no es de este agente y esta oficina). */
+  function entregaCampo(sid: string): { entrega?: number } {
+    const id = Number(store.meta('entrega:' + sid) ?? NaN)
+    return Number.isInteger(id) ? { entrega: id } : {}
+  }
+  function entregaDeCharla(carpeta: string, agente: string, sid: string, pedida: unknown): string {
+    const clave = 'entrega:' + sid
+    const nueva = typeof pedida === 'number' && Number.isInteger(pedida) && pedida > 0 ? pedida : undefined
+    const id = nueva ?? Number(store.meta(clave) ?? NaN)
+    if (!Number.isInteger(id)) return ''
+    const e = entregas.una(carpeta, id)
+    if (!e || e.agente !== agente) return ''
+    if (nueva !== undefined) {
+      store.fijarMeta(clave, String(id))
+      if (TemaCharla.titulo(store, sid) === undefined) TemaCharla.ponerTitulo(store, sid, `Sobre «${e.titulo}»`)
+    }
+    const texto = e.texto.length > 4000 ? e.texto.slice(0, 4000) + '…' : e.texto
+    return [`Esta charla empezó cuando la persona te contestó sobre algo que entregaste: «${e.titulo}».`,
+      'Lo que entregaste:', texto, e.archivos.length ? 'Archivos: ' + e.archivos.join(', ') : ''].filter((x) => x).join('\n')
+  }
   const invalido: Resp = [400, { error: 'pedido inválido' }]
   /** Chats en curso (oficina + agente): lo que el agente va escribiendo y haciendo, para `GET /api/chat/vivo`. */
   const vivos = new Map<string, { sid: string; caja: CajaVivo; cancelacion: Cancelacion }>()
@@ -256,10 +277,13 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     try { privadas = d.cuidado?.()?.privadas(act.carpeta) ?? privadas } catch {}
     return [200, {
       sesiones: store.sesiones(act.carpeta, agente).filter((s) => ids.has(s.agente) && !privadas.has(s.sid)).map((s) => ({
-        // el título que le puso el modelo al tema de «Hablar» (tema-charla.ts), si tiene; si no, lo primero que se dijo
-        session: s.sid, agente: s.agente, titulo: TemaCharla.titulo(store, s.sid) ?? recortar(s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
+        // el título que le puso el modelo al tema de «Hablar» (tema-charla.ts), si tiene; si no, lo que la empezó: lo que
+        // dijo el agente si la empezó él (un aviso, una pregunta), o lo primero que dijiste
+        session: s.sid, agente: s.agente, titulo: TemaCharla.titulo(store, s.sid) ?? recortar(s.abreRol === 'a' && s.abre ? s.abre : s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
         // para Hablar como canal: cuándo empezó y su primer mensaje (de quien sea), que hace de mensaje del canal
         inicio: s.inicio ?? s.ts, abre: recortar(s.abre ?? s.primero, 600), abreDe: s.abreRol === 'u' ? 'u' : 'a',
+        // la que empezó contestándole a una entrega: cuál (entregaDeCharla)
+        ...entregaCampo(s.sid),
       })),
     }]
   }
@@ -438,7 +462,10 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
     // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja; desde el charm (`charm: true`): el aviso, y las reglas de la oficina dicen cómo
-    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm + '\n\n' + instruccionTemporizador : '', b.simple === true && b.charm !== true ? [instruccionSimple, d.cuidado?.()?.instruccion(act.carpeta) ?? ''].filter((x) => x).join(' ') : ''].filter((x) => x).join('\n\n')
+    // una charla que empezó contestándole a una entrega (`entrega`, en su primer mensaje): queda atada a ella y, en cada
+    // mensaje, el agente sabe de qué entrega se habla; su título es «Sobre «…»» (lienzo «Una sola puerta»)
+    const sobre = entregaDeCharla(act.carpeta, agente, sid, dueno === undefined ? b.entrega : undefined)
+    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), sobre, instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm + '\n\n' + instruccionTemporizador : '', b.simple === true && b.charm !== true ? [instruccionSimple, d.cuidado?.()?.instruccion(act.carpeta) ?? ''].filter((x) => x).join(' ') : ''].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 
     let resultado: Resp

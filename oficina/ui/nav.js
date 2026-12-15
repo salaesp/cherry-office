@@ -1190,7 +1190,19 @@ App.Nav = (function () {
   }
 
   /* ---------------- arranque ---------------- */
-  window.addEventListener('hashchange', function () { if (App.dom && App.dom.app) aplicar(true); });
+  /* ir a otra sección sabiendo volver: el «‹» de lo que se abre (p. ej. el detalle de una entrega desde Hablar) lleva de
+     vuelta adonde estabas, no a la lista de esa sección. Vale mientras sigas en esa ruta */
+  var volverA = null;   // {para, ruta, texto}
+  function irVolviendo(ruta, texto, desde) { volverA = { para: ruta, ruta: desde || location.hash || '#/hablar', texto: texto }; ir(ruta); }
+  function volverDe(ruta) {
+    if (!volverA || volverA.para !== ruta) return null;
+    var v = volverA;
+    return { texto: v.texto, titulo: 'Volver a ' + v.texto, accion: function () { volverA = null; ir(v.ruta); } };
+  }
+  window.addEventListener('hashchange', function () {
+    if (volverA && location.hash !== volverA.para) volverA = null;
+    if (App.dom && App.dom.app) aplicar(true);
+  });
   /* la lista desplegada sobre el panel se pliega al tocar fuera de ella */
   document.addEventListener('pointerdown', function (e) {
     var app = App.dom && App.dom.app;
@@ -1226,6 +1238,7 @@ App.Nav = (function () {
     todasLasSesiones: function () { return sesiones ? sesiones.slice() : null; },
     esperasDe: function (sid) { return esperas[sid] || null; },
     refrescarEsperas: function () { preguntadoEn = 0; return cargarPreguntas(); },
+    irVolviendo: irVolviendo, volverDe: volverDe,
     todasLasCharlas: todasLasCharlas, ultimaCharla: ultimaCharla, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

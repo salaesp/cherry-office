@@ -277,7 +277,8 @@
     if (App.Actividad) setTimeout(App.Actividad.ya, 300);
     var cuerpo = Object.assign({ agent: id, message: m.t, session: m.sesion }, m.eleccion);
     if (m.archivos.length) cuerpo.archivos = m.archivos;
-    if (m.voz) cuerpo.voz = true;   // modo conversación: el agente sabe que lo que escribe se dice en voz alta
+    if (m.voz) cuerpo.voz = true;
+    if (m.entrega) cuerpo.entrega = m.entrega;   // contestándole a una entrega: la charla queda atada a ella   // modo conversación: el agente sabe que lo que escribe se dice en voz alta
     api.post('/api/chat', cuerpo).then(function (r) {
       if (App.Actividad) App.Actividad.ya();
       m.respuesta = r.reply || '';
@@ -893,10 +894,12 @@
   }
   function hiloValido(a) {
     if (lado === 'hilo' && !(hiloLado && a && enHablar(a) && hilosPrendido())) { lado = 'detalles'; hiloLado = null; hiloDom = null; }
+    if (lado === 'buscar' && !(a && enHablar(a))) lado = 'detalles';
   }
   function columnaLado(a) {
     /* el hilo va solo en Hablar, con los hilos prendidos (si no, o si ya no hay hilo, los detalles) */
     if (lado === 'hilo') return columnaHilo();
+    if (lado === 'buscar') return columnaBuscarHilos();
     var caja = h('aside.relacionado');
     if (lado === 'detalles') {
       var cuerpoDet = App.Nav.relacionado(a.id);
@@ -1320,7 +1323,30 @@
     var sec = App.secretaria && App.secretaria();
     /* el tema de ahora no es un hilo aparte: es el canal */
     if (!canalPrendido() && sec && agente === sec.id && sid === sesiones[agente]) { if (hiloLado) cerrarHilo(); if (hilosVista !== 'canal') { hilosVista = 'canal'; pintar(); } return; }
-    hiloLado = { agente: agente, sid: sid, msgs: null, esperando: false, error: '' };
+    hiloLado = { agente: agente, sid: sid, msgs: null, esperando: false, error: '', desde: lado === 'buscar' ? 'buscar' : '' };
+    /* la charla que empezó contestándole a una entrega lleva la entrega arriba, venga de donde venga (el aviso, la lupa) */
+    var ses = ((App.Nav.todasLasSesiones ? App.Nav.todasLasSesiones() : null) || []).filter(function (x) { return x.session === sid; })[0];
+    if (ses && entregaDe(ses)) hiloLado.entrega = { id: entregaDe(ses), agente: agente };
+    verLado('hilo');
+    marcarFilaAbierta();
+    traerHilo();
+  }
+  /* una entrega, abierta al costado como un hilo más: arriba «Lo que entregó» y, debajo, la charla que empezaste
+     contestándole (una charla nueva con quien la hizo, atada a la entrega: `entrega` en /api/chat). La corrida de la
+     tarea que la armó no es un hilo: queda en «Ver completo» (Hecho). Lienzo «Una sola puerta», 3 */
+  var atadas = {};   // sid -> entrega: la charla que acabás de empezar contestándole, hasta que la lista la traiga atada
+  function entregaDe(s) { return s.entrega || atadas[s.session] || 0; }
+  function charlaDeEntrega(id) {
+    var todas = (App.Nav.todasLasSesiones ? App.Nav.todasLasSesiones() : null) || [];
+    var l = todas.filter(function (s) { return entregaDe(s) === id; }).sort(function (x, y) { return (y.ts || 0) - (x.ts || 0); });
+    if (l[0]) return l[0];
+    var k = Object.keys(canalLocal).filter(function (sid) { return canalLocal[sid].entrega === id; })[0];
+    return k ? canalLocal[k] : null;
+  }
+  function abrirEntregaLado(e) {
+    if (!e || !App.agente(e.agente)) { if (e) App.Nav.ir('#/hecho/' + e.id); return; }
+    var c = charlaDeEntrega(e.id);
+    hiloLado = { agente: e.agente, sid: c ? c.session : null, entrega: e, msgs: c ? null : [], esperando: false, error: '', desde: lado === 'buscar' ? 'buscar' : '' };
     verLado('hilo');
     marcarFilaAbierta();
     traerHilo();
@@ -1329,17 +1355,35 @@
     Array.prototype.forEach.call(document.querySelectorAll('.derecho .hilo-fila[data-sid], .hilos-col .hilo-fila[data-sid], .derecho .canal-msg[data-sid]'), function (el) {
       el.classList.toggle('abierto', !!(hiloLado && hiloLado.sid === el.getAttribute('data-sid')));
     });
+    Array.prototype.forEach.call(document.querySelectorAll('.derecho .canal-msg[data-entrega]'), function (el) {
+      el.classList.toggle('abierto', !!(hiloLado && hiloLado.entrega && String(hiloLado.entrega.id) === el.getAttribute('data-entrega')));
+    });
     var canal = document.querySelector('.hilos-col .hilo-canal'); if (canal) canal.classList.toggle('abierto', !hiloLado);
   }
   function cerrarHilo() {
+    var desde = hiloLado && hiloLado.desde;
     hiloLado = null; hiloDom = null;
-    if (esCompu()) verLado('detalles');
+    if (esCompu()) verLado(desde || 'detalles');   // abierto desde la búsqueda: vuelve a ella
     else if (history.state && history.state.lado) history.back();   // vuelve el popstate, que cierra la columna
     else cerrarLadoMovil();
     marcarFilaAbierta();
   }
   function traerHilo() {
     var y = hiloLado; if (!y) return;
+    if (y.entrega && !y.detalle) {
+      api.get('/api/entregas/' + y.entrega.id).then(function (r) {
+        if (hiloLado !== y) return;
+        y.detalle = r.entrega || y.entrega;
+        if (r.entrega) y.entrega = Object.assign({}, y.entrega, r.entrega);
+        pintarHilo();
+      }).catch(function () {
+        if (hiloLado !== y) return;
+        /* ya no está (la borraron): queda la charla sola */
+        if (y.entrega.creada) y.detalle = y.entrega; else y.entrega = null;
+        pintarHilo();
+      });
+    }
+    if (!y.sid) { pintarHilo(); return; }
     api.get('/api/historial', { agent: y.agente, session: y.sid }).then(function (r) {
       if (hiloLado !== y) return;
       var ms = msgsDe(r);
@@ -1355,8 +1399,10 @@
     if (!y || !d || !d.lista.isConnected) return;
     var ag = App.agente(y.agente); if (!ag) return;
     App.vaciar(d.lista);
+    if (y.entrega) d.lista.appendChild(tarjetaEntregaHilo(y, ag));
     if (y.error && !y.msgs) { d.lista.appendChild(h('div.ayuda', y.error)); return; }
     if (!y.msgs) { d.lista.appendChild(App.cargando('Trayendo el hilo…')); return; }
+    if (y.entrega && !y.msgs.length && !y.esperando) d.lista.appendChild(h('div.ayuda.hilo-entrega-ayuda', 'Contestale abajo: empieza una charla con ' + ag.nombre + ' sobre esto.'));
     var antes = null;
     y.msgs.forEach(function (m) {
       if (m.r === 'u') d.lista.appendChild(burbujaTuya(m));
@@ -1369,14 +1415,65 @@
     if (y.esperando) d.lista.appendChild(h('div.ayuda.mirando-corrida', h('span.giro'), ag.nombre + ' está respondiendo…'));
     d.cuerpo.scrollTop = d.cuerpo.scrollHeight;
   }
+  /* la lupa de Hablar: busca en todos los hilos de la oficina (con quien sea), por su título, cómo empezó y lo último; tocar
+     uno lo abre al costado, como desde el canal (en el celu, Atrás vuelve a la búsqueda) */
+  var buscarQ = '';   // lo que buscás en los hilos: queda al volver de uno
+  function columnaBuscarHilos() {
+    var caja = h('aside.relacionado.hilo-lado.buscar-hilos');
+    var cerrar = function () { if (esCompu()) verLado('detalles'); else if (history.state && history.state.lado) history.back(); else cerrarLadoMovil(); };
+    var inp = h('input.campo', { placeholder: 'Buscar en los hilos', value: buscarQ, 'aria-label': 'Buscar en los hilos', type: 'search' });
+    var lista = h('div.der-cuerpo.lat-todas');
+    function llenar() {
+      App.vaciar(lista);
+      var todas = todosLosHilos(actual);
+      if (!todas) { lista.appendChild(App.cargando('Trayendo los hilos…')); return; }
+      var q = buscarQ.trim().toLowerCase();
+      var ss = todas.filter(function (x) {
+        var ag = App.agente(x.agente);
+        return !q || [tituloHilo(x), x.abre || '', x.ultimo || '', ag ? ag.nombre : ''].join(' ').toLowerCase().indexOf(q) >= 0;
+      });
+      ss.slice(0, 80).forEach(function (x) { var f = filaHilo(x, null, true); if (f) lista.appendChild(f); });
+      if (!ss.length) lista.appendChild(h('p.ayuda.lat-ayuda', q ? 'Nada con «' + buscarQ.trim() + '».' : 'Todavía no hay hilos.'));
+    }
+    inp.addEventListener('input', function () { buscarQ = inp.value; llenar(); });
+    App.add(caja, cabLado({ titulo: 'Buscar', sub: 'En todos los hilos',
+      acciones: esCompu() ? [h('button.btn.fantasma.icono.hilo-cerrar', { type: 'button', title: 'Cerrar la búsqueda', 'aria-label': 'Cerrar la búsqueda', onclick: cerrar }, App.icono('cerrar'))] : null,
+      volver: esCompu() ? null : { texto: 'Hablar', accion: cerrar, titulo: 'Volver a Hablar' } }),
+      h('div.lista-buscar', App.icono('buscar'), inp), lista);
+    llenar();
+    if (esCompu()) setTimeout(function () { inp.focus(); }, 0);
+    return caja;
+  }
+  /* arriba del hilo de una entrega: quién, «Lo que entregó» (el texto entero cuando llega), sus archivos, «Listo» y
+     «Ver completo» (Hecho, con la vista previa y lo demás) */
+  function tarjetaEntregaHilo(y, ag) {
+    var e = y.entrega, d = y.detalle, arch = (e.archivos || []).length, ts = e.creada ? new Date(e.creada).getTime() / 1000 : 0;
+    if (!e.creada) return h('div.hilo-entrega', App.cargando('Trayendo lo que entregó…'));
+    var cuerpo = d && d.texto ? App.htmlSeguro(h('div.msg.a.hilo-entrega-txt'), App.markdown(d.texto))
+      : h('div.msg.a.hilo-entrega-txt', d ? textoPlano(e.resumen || e.adelanto || '', 600) : App.cargando('Trayendo lo que entregó…'));
+    var listo = e.estado === 'sin_revisar' ? h('button.chip', { type: 'button', onclick: function (ev) {
+      ev.currentTarget.disabled = true;
+      api.post('/api/entregas/' + e.id + '/revisada', {}).then(function () {
+        e.estado = 'revisada'; if (App.Actividad) App.Actividad.ya(); pintarHilo(); repintar(actual);
+      }).catch(App.fallo);
+    } }, 'Listo') : h('span.buen-dia-nota', 'Ya lo viste');
+    return h('div.hilo-entrega',
+      h('div.msg-quien', App.retratoImg(ag, 'retrato', 48), h('span', ag.nombre), h('span.msg-quien-hora', cuandoTema(ts))),
+      h('div.hilo-entrega-tit', 'Lo que entregó'),
+      cuerpo,
+      arch ? h('div.hilo-entrega-arch', App.icono('carpeta'), arch === 1 ? '1 archivo' : arch + ' archivos') : null,
+      h('div.buen-dia-chips', listo,
+        h('button.enlace', { type: 'button', onclick: function () { App.Nav.irVolviendo('#/hecho/' + e.id, 'Hablar', '#/hablar'); } }, 'Ver completo ›')));
+  }
   /* la columna del hilo: arriba de qué se trata y con quién; los mensajes; abajo, el campo para contestarle */
   function columnaHilo() {
     var caja = h('aside.relacionado.hilo-lado'), y = hiloLado, ag = y && App.agente(y.agente);
     if (!ag) { hiloDom = null; return caja; }
     var s = (App.Nav.todasLasSesiones ? App.Nav.todasLasSesiones() || [] : []).filter(function (x) { return x.session === y.sid; })[0];
     var sec = App.secretaria && App.secretaria(), esSec = !!(sec && sec.id === ag.id);
-    var sub = 'Hilo · con ' + ag.nombre + (!esSec && ag.rol ? ', ' + ag.rol : '');
+    var sub = (y.entrega ? 'Entrega · de ' : 'Hilo · con ') + ag.nombre + (!esSec && ag.rol ? ', ' + ag.rol : '');
     var mas = function () {
+      if (y.entrega) return [{ texto: 'Ver completo en Hecho', icono: 'charla', nota: 'con la vista previa y sus versiones', accion: function () { App.Nav.irVolviendo('#/hecho/' + y.entrega.id, 'Hablar', '#/hablar'); } }];
       return [esSec && !canalPrendido()
         ? { texto: 'Seguir este tema en el canal', icono: 'atras', nota: 'pasa a ser el tema de ahora', accion: function () {
           var sid = y.sid; sinPreguntar[sid] = true; cerrarHilo(); App.Agente.abrirSesion(ag.id, sid);
@@ -1385,11 +1482,13 @@
           var sid = y.sid, tit = s ? tituloHilo(s) : ''; cerrarHilo(); App.Agente.abrirHilo(ag.id, sid, { titulo: tit });
         } }];
     };
-    App.add(caja, cabLado({ titulo: s ? tituloHilo(s) : 'Hilo', sub: sub, icono: ag, cerrar: cerrarHilo, mas: mas,
+    var tit = y.entrega && y.entrega.titulo ? y.entrega.titulo : s ? tituloHilo(s) : y.entrega ? 'Entrega' : 'Hilo';
+    App.add(caja, cabLado({ titulo: tit, sub: sub, icono: ag, cerrar: cerrarHilo, mas: mas,
       acciones: esCompu() ? [h('button.btn.fantasma.icono.hilo-cerrar', { type: 'button', title: 'Cerrar el hilo', 'aria-label': 'Cerrar el hilo', onclick: cerrarHilo }, App.icono('cerrar'))] : null,
-      volver: esCompu() ? null : { texto: 'Hablar', accion: cerrarHilo, titulo: 'Volver a Hablar' } }));
+      volver: y.desde === 'buscar' ? { texto: 'Buscar', accion: cerrarHilo, titulo: 'Volver a la búsqueda' }
+        : esCompu() ? null : { texto: 'Hablar', accion: cerrarHilo, titulo: 'Volver a Hablar' } }));
     var lista = h('div.chat.hilo-chat'), cuerpo = h('div.der-cuerpo.hilo-cuerpo', lista);
-    var txt = h('textarea.campo', { rows: 1, placeholder: 'Responderle a ' + ag.nombre + '…', maxlength: esSec ? 60000 : 20000, 'aria-label': 'Responderle a ' + ag.nombre });
+    var txt = h('textarea.campo', { rows: 1, placeholder: (y.entrega && !y.sid ? 'Contestale a ' : 'Responderle a ') + ag.nombre + '…', maxlength: esSec ? 60000 : 20000, 'aria-label': 'Responderle a ' + ag.nombre });
     var enviar = h('button.btn.primario.icono.redactar-accion', { type: 'button', title: 'Enviar', 'aria-label': 'Enviar',
       onmousedown: function (e) { e.preventDefault(); }, onclick: function () { mandarAlHilo(); } }, App.icono('flechaArriba'));
     function ajustarAlto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; }
@@ -1402,13 +1501,24 @@
       txt.value = ''; z.borrador = ''; ajustarAlto();
       (z.msgs = z.msgs || []).push({ r: 'u', t: t });
       z.esperando = true;
+      var op = null;
+      if (!z.sid) {
+        /* la primera respuesta a una entrega: una charla nueva con quien la hizo, atada a ella */
+        var ahora = Date.now() / 1000;
+        z.sid = App.uuid();
+        canalLocal[z.sid] = { session: z.sid, agente: z.agente, inicio: ahora, ts: ahora, abre: t, abreDe: 'u', de: 'u', n: 1,
+          titulo: 'Sobre «' + (z.entrega.titulo || 'la entrega') + '»', entrega: z.entrega.id };
+        op = { entrega: z.entrega.id };
+        atadas[z.sid] = z.entrega.id;
+      }
       tocada[z.sid] = Date.now() / 1000;
       mandar(z.agente, t, function () {
         z.esperando = false;
         if (hiloLado === z) traerHilo();
         if (App.Nav.cargarCharlas) App.Nav.cargarCharlas().then(function () { var a = App.agente(actual); if (a && enHablar(a)) repintar(a.id); });
-      }, z.sid);
+      }, z.sid, op);
       pintarHilo();
+      if (op) { var a0 = App.agente(actual); if (a0 && enHablar(a0)) repintar(a0.id); }
     }
     var pie = h('div.der-pie.pie-chat.hilo-pie', h('div.redactar.pildora.redactar-hablar',
       h('div.redactar-caja', txt, h('div.redactar-barra', h('span.redactar-hueco'), enviar))));
@@ -1498,7 +1608,9 @@
     var ag = App.agente(e.agente); if (!ag) return null;
     var abierta = e.estado === 'sin_revisar', arch = (e.archivos || []).length;
     var princ = textoPlano(e.resumen || e.adelanto || '', 220);
-    var abrir = function () { App.Nav.ir('#/hecho/' + e.id); };
+    var abrir = function () { abrirEntregaLado(e); };
+    var c = charlaDeEntrega(e.id), resp = c ? Math.max(1, c.n || 1) : 0, abierto = !!(hiloLado && hiloLado.entrega && hiloLado.entrega.id === e.id);
+    var espera = c && esperaDe(c), nuevoC = c && !espera && hiloSinLeer(c);
     var listo = function (ev) {
       ev.currentTarget.disabled = true;
       api.post('/api/entregas/' + e.id + '/revisada', {}).then(function () {
@@ -1506,7 +1618,11 @@
       }).catch(function (err) { App.fallo(err); repintar(actual); });
     };
     var origen = ORIGEN_ENTREGA[e.origen] || '';
-    return h('div.canal-msg.canal-entrega' + (abierta ? '.sin-leer' : ''), { 'data-entrega': e.id },
+    var linea = espera ? h('span.canal-rs.rojo', h('i'), 'Te espera', h('small', ' · ' + (resp === 1 ? '1 respuesta' : resp + ' respuestas')))
+      : nuevoC ? h('span.canal-rs.azul', h('i'), 'Te respondió', h('small', ' · ' + (resp === 1 ? '1 respuesta' : resp + ' respuestas')))
+      : c ? h('span.canal-rs', h('b', resp === 1 ? '1 respuesta' : resp + ' respuestas'), h('small', ' · última ' + horaCanal(c.ts)))
+      : abierta ? h('span.canal-rs.azul', h('i'), 'Nuevo', h('small', ' · tocá para abrirlo')) : h('span.canal-rs.gris', 'Ya lo viste');
+    return h('div.canal-msg.canal-entrega' + (abierta || nuevoC ? '.sin-leer' : '') + (espera ? '.espera' : '') + (abierto ? '.abierto' : ''), { 'data-entrega': e.id },
       App.retratoImg(ag, 'retrato canal-cara', 64),
       h('div.canal-col',
         h('div.canal-cab', h('b', ag.nombre), origen ? h('span.canal-rol', origen + ' «' + (e.titulo || '') + '»') : (ag.rol && ag.id !== sec.id ? h('span.canal-rol', ag.rol) : null),
@@ -1516,8 +1632,7 @@
           h('span.entrega-tarjeta-txt', h('b', e.titulo || 'Entrega'), princ ? h('span', princ) : null,
             arch ? h('small', arch === 1 ? '1 archivo' : arch + ' archivos') : null)),
         abierta ? h('div.canal-acciones', h('button.chip', { type: 'button', onclick: listo }, 'Listo')) : null,
-        h('button.canal-hilo', { type: 'button', onclick: abrir }, abierta ? h('span.canal-rs.azul', h('i'), 'Nuevo', h('small', ' · tocá para abrirlo'))
-          : h('span.canal-rs.gris', 'Ya lo viste'))));
+        h('button.canal-hilo', { type: 'button', onclick: abrir }, linea)));
   }
   /* el buen día de hoy: un mensaje de la secretaría con sus botones («Arrancar con esto» abre un hilo nuevo con ella) */
   function msgBuenDia(sec, e) {
@@ -1529,8 +1644,10 @@
   }
   /* todo lo del canal, por cuándo pasó: las charlas (por cuándo empezaron), las entregas y el buen día */
   function cosasCanal(a, todas) {
-    var out = todas.map(function (s) { return { t: inicioDe(s), s: s }; });
-    entregasHablar(a.id).forEach(function (e) { out.push({ t: new Date(e.creada).getTime() / 1000, e: e }); });
+    var es = entregasHablar(a.id), vistas = {};
+    es.forEach(function (e) { vistas[e.id] = true; });
+    var out = todas.filter(function (s) { return !(entregaDe(s) && vistas[entregaDe(s)]); }).map(function (s) { return { t: inicioDe(s), s: s }; });
+    es.forEach(function (e) { out.push({ t: new Date(e.creada).getTime() / 1000, e: e }); });
     var bd = buenDiaDeHoy(a.id); if (bd) out.push({ t: new Date(bd.creada).getTime() / 1000, bd: bd });
     return out.sort(function (x, y) { return x.t - y.t; });
   }
@@ -1549,7 +1666,7 @@
   function itemsCanal(a) {
     var c = hablarCtl && hablarCtl.id === a.id && hablarCtl.redactar.isConnected ? hablarCtl : null;
     return [
-      { texto: 'Buscar en las charlas', icono: 'buscar', accion: function () { verLado('charlas'); } },
+      { texto: 'Buscar en los hilos', icono: 'buscar', accion: function () { verLado('buscar'); } },
       { texto: 'Ajustes de Hablar', icono: 'deslizadores', nota: 'Ajustes › Secretaría', accion: function () { if (App.Ajustes) App.Ajustes.abrir('secretaria'); } },
       c ? { texto: 'Modelo y esfuerzo', icono: 'deslizadores', accion: function () { c.selector.abrirEn(c.redactar); } } : null
     ].filter(Boolean);
@@ -1561,8 +1678,8 @@
   }
   function pintarPanelCanal(a, cuerpo, pie, compu) {
     var der = App.dom.derecho;
-    var lupa = h('button.btn.fantasma.icono.hablar-lupa', { type: 'button', title: 'Buscar en las charlas', 'aria-label': 'Buscar en las charlas',
-      onclick: function () { verLado('charlas'); } }, App.icono('buscar'));
+    var lupa = h('button.btn.fantasma.icono.hablar-lupa', { type: 'button', title: 'Buscar en los hilos', 'aria-label': 'Buscar en los hilos',
+      onclick: function () { verLado(lado === 'buscar' ? 'detalles' : 'buscar'); } }, App.icono('buscar'));
     var cab = App.cabPanel({ clase: 'agente-cab.hablar-cab.canal-cab', titulo: '# oficina', sub: genteCanal(a), sinVolver: true,
       acciones: [lupa], mas: function () { return itemsCanal(a); } });
     if (hiloPedido) {
@@ -1826,7 +1943,7 @@
       h('div.buen-dia-chips',
         h('button.chip', { type: 'button', onclick: abrir }, 'Abrir'),
         abierta ? h('button.chip', { type: 'button', onclick: listo }, 'Listo') : h('span.buen-dia-nota', 'Ya lo viste'),
-        e.sid && hilosPrendido() ? h('button.enlace.entrega-hilo', { type: 'button', onclick: function () { abrirHiloLado(e.agente, e.sid); } }, 'Responder en el hilo ›') : null));
+        hilosPrendido() ? h('button.enlace.entrega-hilo', { type: 'button', onclick: function () { abrirEntregaLado(e); } }, 'Responder en el hilo ›') : null));
   }
 
   /* ---------------- Juntar varias cosas (Ajustes › Secretaría, paso 4) ----------------
@@ -3426,10 +3543,11 @@
   /* manda `texto` sin abrir el panel, como si lo hubieras escrito (p. ej. «Contestar» en el reporte de la secretaría): en la
      charla `sid` si viene (la del reporte), si no en la abierta de `id` (o en una nueva). Devuelve la sesión, para abrirla
      después; `alResponder(respuesta)` al terminar */
-  function mandar(id, texto, alResponder, sidDado) {
+  function mandar(id, texto, alResponder, sidDado, op) {
     if (!App.agente(id)) return null;
     if (sidDado) {
       var md = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sidDado), sesion: sidDado, alResponder: alResponder };
+      if (op && op.entrega) md.entrega = op.entrega;
       if (enCurso[id]) { (colas[id] = colas[id] || []).push(md); repintar(id); } else enviarMensaje(id, md);
       return sidDado;
     }
