@@ -128,7 +128,7 @@ App.Parte = (function () {
   function nombre(id) { var a = id && App.agente(id); return a ? a.nombre : App.humano.quien(id || 'persona'); }
   function aCharla(agente, sid) {
     /* con Hablar en hilos, cada cosa lleva a su hilo (al costado en la compu, a pantalla completa en el celu) */
-    if (agente && sid && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos() && App.agente(agente)) App.Nav.ir('#/hablar/hilo/' + encodeURIComponent(agente) + '/' + encodeURIComponent(sid));
+    if (agente && sid && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos() && App.agente(agente)) App.Nav.irVolviendo('#/hablar/hilo/' + encodeURIComponent(agente) + '/' + encodeURIComponent(sid), 'Pendiente', location.hash || '#/bandeja/hoy');
     else if (agente && sid) App.Agente.abrirSesion(agente, sid);
     else if (agente && App.agente(agente)) App.Agente.abrir(agente, 'chat');
   }

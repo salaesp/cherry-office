@@ -45,7 +45,10 @@ App.BandejaDetalle = (function () {
   }
   function subDe(ag, cuando) { return [ag && ag.rol ? ag.rol : null, cuando ? App.hace(cuando) : null].filter(Boolean).join(' · '); }
   function aCharla(agente, sid) {
-    if (agente && sid) App.Agente.abrirSesion(agente, sid);
+    /* el mismo hilo que en Hablar (al costado), con «‹ Pendiente» para volver */
+    if (agente && sid && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos() && App.agente(agente))
+      App.Nav.irVolviendo('#/hablar/hilo/' + encodeURIComponent(agente) + '/' + encodeURIComponent(sid), 'Pendiente', location.hash || '#/bandeja/hoy');
+    else if (agente && sid) App.Agente.abrirSesion(agente, sid);
     else if (agente && App.agente(agente)) App.Agente.abrir(agente, 'chat');
   }
   function porque(x) {

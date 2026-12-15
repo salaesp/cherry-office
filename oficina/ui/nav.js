@@ -85,7 +85,7 @@ App.Nav = (function () {
     /* Equipo: un agente, su ficha (#/equipo/<id>/<pestaña>) o una charla guardada (#/equipo/<id>/<sesión>) */
     if (!(App.E.oficina && App.agente(r.a))) return '#/equipo';
     var base = '#/equipo/' + encodeURIComponent(r.a);
-    if (!r.b || App.Agente.PESTANAS.indexOf(r.b) >= 0 || SESION.test(r.b)) return null;
+    if (!r.b || r.b === 'hilos' || App.Agente.PESTANAS.indexOf(r.b) >= 0 || SESION.test(r.b)) return null;
     return r.b === 'ficha' ? base + '/perfil' : base;
   }
   function empujar(ruta, reemplazar, estado) {
@@ -177,7 +177,7 @@ App.Nav = (function () {
   /* el dock en la compu: Equipo abre la charla con el último agente (no el panel vacío); «Equipo» en la barra de la
      ventana sigue llevando a la lista (#/equipo), que con una charla abierta queda plegada */
   function rutaSeccion(id) {
-    if (id === 'equipo' && !App.angosto()) { var u = ultimoAgente(); if (u) return '#/equipo/' + encodeURIComponent(u); }
+    if (id === 'equipo' && !App.angosto()) { var u = ultimoAgente(); if (u) return '#/equipo/' + encodeURIComponent(u) + '/hilos'; }
     if (ultimaSub[id]) return '#/' + id + (App.angosto() ? '' : '/' + ultimaSub[id]);
     return '#/' + id;
   }
@@ -205,7 +205,8 @@ App.Nav = (function () {
     var r = leer();
     /* el hilo de un encargo (abierto desde Hablar) sigue siendo Hablar */
     var hilo = r.sec === 'equipo' && App.Agente && App.Agente.hiloAbierto && App.Agente.hiloAbierto(r.a);
-    return r.sec === 'hablar' || (r.sec === 'equipo' && esHablar(r.a)) || hilo ? 'hablar' : 'equipo';
+    /* #/equipo/<secretaría>/hilos es ella como una persona más del equipo (sus hilos): eso es Equipo */
+    return r.sec === 'hablar' || (r.sec === 'equipo' && esHablar(r.a) && r.b !== 'hilos') || (hilo && r.b !== 'hilos') ? 'hablar' : 'equipo';
   }
   var formaHablar = '';   // '' | 'hilos' | 'solo': lo que lleva la columna del medio en Hablar (hablarTresColumnas)
   function marcarBoton() {
@@ -379,7 +380,7 @@ App.Nav = (function () {
         var ph = (location.hash || '').replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
         if (r.a === 'hilo' && ph[2]) {
           if (sh && App.Agente && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos() && App.agente(ph[2])) {
-            App.Agente.abrirHiloEnHablar(ph[2], ph[3] || '');
+            App.Agente.abrirHiloEnHablar(ph[2], ph[3] || '', volverDe(location.hash));
             empujar('#/equipo/' + encodeURIComponent(sh.id), true);
           } else empujar('#/equipo/' + encodeURIComponent(ph[2]) + (ph[3] ? '/' + encodeURIComponent(ph[3]) : ''), true);
         } else empujar(sh ? '#/equipo/' + encodeURIComponent(sh.id) + (r.a ? '/' + r.a : '') : '#/equipo', true);
@@ -430,7 +431,9 @@ App.Nav = (function () {
           /* #/equipo/<id> es su charla; #/equipo/<id>/<sesión> una charla guardada; #/equipo/<id>/<pestaña> abre su
              ficha (perfil, permisos…): en la compu, al costado de la charla; en el celular, en lugar de la charla */
           var esPest = App.Agente.PESTANAS.indexOf(r.b) >= 0;
-          if (r.b && !esPest) { if (!(enChat && App.Agente.actual() === r.a && App.Agente.sesion(r.a) === r.b)) App.Agente.abrirSesion(r.a, r.b); }
+          /* #/equipo/<id>/hilos: la persona con la lista de sus hilos (el que tocás se abre al costado) */
+          if (r.b === 'hilos') { if (!(enChat && App.Agente.actual() === r.a && App.Agente.vistaHilos())) App.Agente.abrirHilos(r.a); }
+          else if (r.b && !esPest) { if (!(enChat && App.Agente.actual() === r.a && App.Agente.sesion(r.a) === r.b)) App.Agente.abrirSesion(r.a, r.b); }
           else if (esPest) { if (!(m === 'agente' && App.Agente.actual() === r.a && App.Agente.lado() === r.b)) App.Agente.abrir(r.a, r.b); }
           else if (!(enChat && App.Agente.actual() === r.a)) App.Agente.abrir(r.a, 'chat');
         } else vacio();
@@ -493,6 +496,7 @@ App.Nav = (function () {
     if (modo === 'agente') {
       var id = App.Agente.actual(), sid = App.Agente.sesionFija && App.Agente.sesionFija(), p = App.Agente.pestana();
       if (p !== 'chat') return '#/equipo/' + encodeURIComponent(id || '') + '/' + p;
+      if (App.Agente.vistaHilos && App.Agente.vistaHilos()) return '#/equipo/' + encodeURIComponent(id || '') + '/hilos';
       return '#/equipo/' + encodeURIComponent(id || '') + (sid ? '/' + sid : '');
     }
     if (modo === 'reunion') return '#/reuniones/' + encodeURIComponent((App.Reunion.abierta && App.Reunion.abierta()) || '');

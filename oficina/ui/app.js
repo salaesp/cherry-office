@@ -634,13 +634,6 @@
      departamento, cada grupo en una caja con la fila única. Otros módulos escriben en estas filas por sus clases:
      .persona[data-id] (actividad.js: qué está haciendo; avisos.js: .con-aviso), .persona-rol (la bajada) y
      .persona-lado (lo de la derecha: nav.js ladoPersona). */
-  /* si está trabajando en algo sin vos (una tarea, un paso de flujo, un encargo), tocarlo abre esa conversación en vivo
-     en lugar de la última charla: «/<sesión>» para la ruta, o '' */
-  var ORIGEN_CON_CHARLA = { tarea: 1, flujo: 1, encargo: 1, parte: 1 };
-  function corriendoAhora(id) {
-    var t = (E.actividad || {})[id];
-    return t && t.sid && ORIGEN_CON_CHARLA[t.origen] ? '/' + t.sid : '';
-  }
   /* el rol corto que va al lado del nombre («Bruno · Contador»): lo de antes del primer « · » del rol */
   App.rolCorto = function (a) { return ((a && a.rol) || '').split(' · ')[0].trim(); };
   /* Cada fila: «Nombre · rol corto» arriba (el rol en gris, para saber quién hace qué sin abrir la charla) y abajo lo
@@ -649,7 +642,7 @@
     var cargo = App.rolCorto(a);
     var f = App.fila({ marca: a, titulo: [h('span.persona-nom', a.nombre), cargo ? h('span.persona-cargo', ' · ' + cargo) : null],
       sub: a.rol, estado: h('span.persona-lado'), clase: 'persona',
-      alTocar: function () { App.Nav.ir('#/equipo/' + encodeURIComponent(a.id) + corriendoAhora(a.id)); } });
+      alTocar: function () { App.Nav.ir('#/equipo/' + encodeURIComponent(a.id) + '/hilos'); } });
     f.setAttribute('data-id', a.id);
     f.querySelector('.fila-txt').classList.add('persona-txt');
     f.querySelector('.fila-tit').classList.add('persona-nombre');
