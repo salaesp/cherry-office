@@ -729,8 +729,8 @@
       sec.classList.toggle('con-sin-leer', n > 0);
       total += n;
     });
-    /* con «Hablar como canal», lo nuevo se ve en Hablar: Equipo no lleva punto propio (las filas siguen marcadas) */
-    var canal = !!(App.E && App.E.oficina && App.E.oficina.secretaria && App.E.oficina.secretaria.canal);
+    /* con secretaría, Hablar es el canal y lo nuevo se ve ahí: Equipo no lleva punto propio (las filas siguen marcadas) */
+    var canal = !!(App.secretaria && App.secretaria());
     if (dom.navEq) { dom.navEq.classList.toggle('oculto', !total || canal);dom.navEq.title = total ? App.plural(total, 'charla sin leer', 'charlas sin leer') : ''; }
     document.querySelectorAll('.eq-filtro .sin-leer-n').forEach(function (el) { el.textContent = total ? ' · ' + total : ''; });
   }

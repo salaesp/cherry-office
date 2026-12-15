@@ -564,11 +564,12 @@ describe('push', () => {
     const r = await recibidos()
     expect(r.map((m) => m.titulo)).toEqual(['Resumen de la mañana', 'A las 10:30: Dentista'])
     expect(r.every((m) => m.canalPropio === 'sec_reporte' && !m.paraLeer)).toBe(true)
-    expect(r.every((m) => m.url === '/?movil=1#/bandeja/hoy')).toBe(true)
+    // el buen día es un mensaje del canal: abre Hablar; el aviso de antes, Hoy
+    expect(r.map((m) => m.url)).toEqual(['/?movil=1#/hablar', '/?movil=1#/bandeja/hoy'])
     fin()
   })
 
-  test('con «Buen día también en Hablar», el aviso del buen día abre Hablar (el aviso de antes no)', async () => {
+  test('el aviso del buen día abre Hablar aunque venga el ajuste viejo «enHablar» (el aviso de antes no)', async () => {
     const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
     o.ahora = new Date(2026, 11, 11, 8, 40).getTime()
     await listo

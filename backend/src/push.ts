@@ -333,8 +333,8 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const urgente = e.origen === 'secretaria' && /^secretaria:\d+$/.test(ref)
     const reporte = e.origen === 'secretaria' && /^secretaria:r\d+$/.test(ref)
     const aSuHora = e.origen === 'secretaria' && /^secretaria:[ma]\d+$/.test(ref)
-    // el buen día, con «Buen día también en Hablar» prendido, abre Hablar: ahí está, con sus botones
-    const aHablar = !!sec?.enHablar && e.origen === 'secretaria' && /^secretaria:m\d+$/.test(ref)
+    // el buen día abre Hablar: es un mensaje del canal, con sus botones
+    const aHablar = e.origen === 'secretaria' && /^secretaria:m\d+$/.test(ref)
     const propuesta = e.origen === 'propuesta' && !!sec?.agente && ag === sec.agente
     if (propuesta && sec?.propuestas === 'reporte') continue   // la ves en el reporte
     if (reporte && sec?.silenciosas.includes(Number(e.id))) continue   // solo de fuentes «Sin aviso»

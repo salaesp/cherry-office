@@ -293,3 +293,8 @@ details.buen-dia-dia[open] > summary { margin-bottom: 4px; }
   .canal-msg { padding: 8px 14px; }
   .canal-dia { margin-left: 14px; margin-right: 14px; }
 }
+/* entregas y buen día como mensajes del canal */
+.canal-msg .entrega-tarjeta { margin-top: 6px; }
+.canal-acciones { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.canal-buen-dia { margin-top: 4px; max-width: min(640px, 100%); font-size: calc(14px + var(--mas-letra)); line-height: 1.45; }
+.canal-msg .buen-dia-pie { margin-top: 6px; }

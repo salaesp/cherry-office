@@ -193,12 +193,7 @@
             alCambiar: function (v) { guardar({ propuestas: v }, v === 'reporte' ? 'Las propuestas te llegan con el reporte.' : 'Cada propuesta te avisa cuando llega.'); } }))]));
 
       /* lo que hace por su cuenta (docs/plan-proactiva.md): resumen de la mañana, aviso de antes, forma de escribir, tope y reglas */
-      /* el buen día también como mensaje suyo en Hablar (lienzo «Hablar: Clara te escribe…», paso 1): apagado de entrada; sin
-         resumen de la mañana no hay qué mostrar, así que no aparece */
-      var quien = (datos.agente && datos.agente.nombre) || 'la secretaría';
-      var enHablar = cfg.resumen ? App.ajuste('Buen día también en Hablar', cfg.enHablar ? 'Te lo escribe ' + quien + ' en la charla, con botones; sigue también en Hecho' : 'Solo en Hecho',
-        App.interruptor(!!cfg.enHablar, function (si) { guardar({ enHablar: si }, si ? 'El buen día te llega también en Hablar.' : 'El buen día queda solo en Hecho.'); }, 'Buen día también en Hablar')) : null;
-      App.add(caja, A.grupo('Por su cuenta', [renglonResumen(cfg), enHablar,
+      App.add(caja, A.grupo('Por su cuenta', [renglonResumen(cfg),
         App.ajuste('Aviso antes de cada evento', cfg.antes !== false ? 'Una hora antes, lo que conviene llevar o saber' : 'Sin aviso',
           App.interruptor(cfg.antes !== false, function (si) { guardar({ antes: si }, si ? 'Te avisa una hora antes de cada evento con gente o con lugar.' : 'Ya no te avisa antes de los eventos.'); }, 'Aviso antes de cada evento')),
         App.ajuste('Tu forma de escribir', cfg.estilo !== false ? 'Las respuestas que te deja salen escritas como escribís vos' : 'Las respuestas salen neutras',
@@ -210,20 +205,12 @@
             alCambiar: function (v) { var n = Number(v); guardar({ tope: n }, n === 0 ? 'Todas sus preguntas suenan en el celular.' : 'Hasta ' + n + ' preguntas por día suenan en el celular.'); } })),
         filaReglas(cfg)].filter(Boolean)));
 
-      /* Hablar en hilos (lienzo «Hablar: Clara te escribe…», paso 2): apagado de entrada. Es otra forma de ver las mismas
-         charlas: apagarlo deja Hablar como estaba */
-      App.add(caja, A.grupo('Hablar', [
-        /* Hablar como canal (lienzo «Hablar como Slack: todas las interacciones»): pisa a «Hablar en hilos» */
-        App.ajuste('Hablar como canal', cfg.canal ? 'Un canal de toda la oficina, como un grupo de Slack: cada cosa es un mensaje y su charla cuelga debajo como hilo' : 'Hablar es la charla con ' + (App.secretaria() ? App.secretaria().nombre : 'la secretaría'),
-          App.interruptor(!!cfg.canal, function (si) { guardar({ canal: si }, si ? 'Hablar es ahora un canal con hilos.' : 'Hablar vuelve a como estaba.'); }, 'Hablar como canal')),
-        cfg.canal ? null : App.ajuste('Hablar en hilos', cfg.hilos ? 'Cada tema, y cada charla con alguien del equipo, es un hilo: los anteriores quedan plegados en Hablar' : 'Hablar como hasta ahora: los temas anteriores, enteros arriba',
-          App.interruptor(!!cfg.hilos, function (si) { guardar({ hilos: si }, si ? 'Hablar muestra las charlas como hilos.' : 'Hablar vuelve a como estaba.'); }, 'Hablar en hilos')),
-        /* pasos 3 a 5: cada uno se apaga solo y deja esa parte como estaba */
-        App.ajuste('Entregas de los agentes', cfg.entregas ? 'Lo que termina cada uno llega a Hablar como tarjeta, con su cara y sus botones (y sigue en Hecho)' : 'Lo que terminan los agentes está solo en Hecho',
-          App.interruptor(!!cfg.entregas, function (si) { guardar({ entregas: si }, si ? 'Las entregas llegan también a Hablar.' : 'Las entregas quedan solo en Hecho.'); }, 'Entregas de los agentes')),
-        App.ajuste('Juntar varias cosas en un mensaje', cfg.tanda ? 'Lo que se junta mientras no mirás llega en una sola tanda, y los avisos del celu esperan a que termine tu reunión del calendario' : 'Cada cosa llega por su lado, cuando aparece',
-          App.interruptor(!!cfg.tanda, function (si) { guardar({ tanda: si }, si ? 'Lo que se junte llega en una tanda.' : 'Cada cosa llega por su lado.'); }, 'Juntar varias cosas en un mensaje')),
-        App.ajuste('Pendiente solo con lo que espera', cfg.soloEspera ? 'Lo que es solo para leer queda en su hilo de Hablar, sin renglón en Pendiente' : 'Pendiente muestra también lo que es para leer',
+      /* Hablar es siempre el canal (lienzo «Una sola puerta»): sus interruptores viejos se fueron. Queda lo que cambia los
+         avisos del celu y Pendiente */
+      App.add(caja, A.grupo('Avisos', [
+        App.ajuste('No avisar durante tus reuniones', cfg.tanda ? 'Los avisos del celu esperan a que termine la reunión del calendario y llegan juntos' : 'Los avisos del celu llegan aunque estés en una reunión',
+          App.interruptor(!!cfg.tanda, function (si) { guardar({ tanda: si }, si ? 'Los avisos esperan a que termine tu reunión.' : 'Los avisos llegan aunque estés en una reunión.'); }, 'No avisar durante tus reuniones')),
+        App.ajuste('Pendiente solo con lo que espera', cfg.soloEspera ? 'Lo que es solo para leer queda en Hablar, sin renglón en Pendiente' : 'Pendiente muestra también lo que es para leer',
           App.interruptor(!!cfg.soloEspera, function (si) { guardar({ soloEspera: si }, si ? 'Pendiente queda solo con lo que espera.' : 'Pendiente vuelve a mostrar lo para leer.'); }, 'Pendiente solo con lo que espera'))].filter(Boolean)));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
